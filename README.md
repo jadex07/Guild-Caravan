@@ -4,6 +4,66 @@
 
 ---
 
+## 🎯 High Concept
+
+**Guild Caravan**, tehlikeli fantastik zindan hatlarında birbirine zincirlenmiş kahraman ve yük birimlerinden oluşan bir kervanı yönettiğin **3D izometrik** bir taktiksel aksiyon-strateji oyunudur. Oyuncu; pusulara karşı kervanı böler, ters çevirir, hanlardan yeni birimler alır, **10 saniyelik Zaman Rünü** ile hataları geri sarar ve özel veri yapılarıyla hesaplanan en güvenli rotadan ganimetleri hedefe ulaştırır.
+
+---
+
+## 🔄 Core Loops (Temel Oyun Döngüsü)
+
+* **Mikro Döngü (Zindan & Pusu):** Güvenli rotayı seç (`BFS / Dijkstra`) → Kervanı zindan koridorlarında yönlendir → Tuzak ve pusu anında formasyonu uyarla (ortadan böl, ters çevir, köprü/barikat kur) → Hata durumunda **Zaman Rünü (10 sn geri sarma)** kullan → Düşman dalgasını atlat ve ganimet topla.
+* **Makro Döngü (Han & Lonca):** Hedef hana ulaş → Sırada bekleyen yolcu/görevleri ve öncelikli VIP elçilerini kervana kat (`InnQueue`, `MinHeap`) → Lonca Pazarında ganimet ve partiyi otomatik sırala (`Auto-Arrange`, `Auto-Load`) → Kervanı güçlendirip daha riskli ve yüksek ödüllü bir sonraki zindan hattına çık.
+
+---
+
+## 🎮 MVP (Kontroller ve Temel Mekanik)
+
+### Kontroller (PC — Klavye & Fare)
+* **`W / A / S / D`** *(veya Yön Tuşları)*: Lider şövalyeyi ve peşindeki kervan zincirini yönlendirme
+* **`Sol Tık` / `E`**: Köprü/barikat yerleştirme, han ve lonca etkileşimi
+* **`Q`**: Kervanı seçili birimden **bölme (`SplitAfter`)** ve ayrılan parçayı tekrar **birleştirme (`Concat`)**
+* **`R`**: Arkadan gelen pusularda kervan dizilimini anında **ters çevirme (`Reverse`)**
+* **`Space`** *(basılı tut)*: **Zaman Rünü** — son 10 saniyeyi akıcı şekilde geri sarma (`RingBufferDeque`)
+* **`Ctrl + Z` / `Ctrl + Y`**: Zindan köprü/barikat editöründe hamle geri alma ve yineleme (`ArrayStack + Command`)
+* **`Tab` / `Esc`**: Lonca Pazarı sıralama tablosu ve menü geri geçmişi (`UIScreenStack`)
+
+### Temel Mekanikler (Oynanabilir Vertical Slice)
+* Dinamik olarak büyüyen, araya birim alan, ortadan kopup birleşebilen ve ters dönebilen **Kervan Zinciri (`DoublyLinkedList`)**
+* Han yolcu/görev kuyruğu, mermi/efekt havuzu (`ObjectPool`) ve zamanlı/VIP olay planlayıcı (`MinHeap`)
+* Zehirli/tuzaklı koridorlardan kaçınan canlı güvenli rota rehberi (`BFS + Dijkstra`)
+* 50 Hz × 10 sn kayıtlı, sıfır-GC **Zaman Rünü** geri sarma sistemi
+* Çoklu sıralama algoritmalı **Lonca Pazarı** ve köprü/barikat planlama editörü
+
+---
+
+## 🏆 Win / Lose Conditions (Kazanma & Kaybetme Koşulları)
+
+* **Kazanma Koşulu (Win):** Lider şövalye ve **en az 1 hayatta kalan yük/görev birimi (veya VIP Kraliyet Elçisi)** ile belirlenen zindan rotasını tamamlayıp hedef Lonca/Han noktasına ulaşmak ve teslimatı bitirmek.
+* **Kaybetme Koşulu (Lose):**
+  * **Lider Şövalye'nin canının sıfırlanması**, veya
+  * **Tüm yük/görev birimlerinin pusularda yok olması** (teslim edilecek kervanın kalmaması), veya
+  * Zamanlı kritik olaylarda (örn. **Kanlı Ay / VIP teslim süresi**) sürenin dolması ve geri sarma hakkının tükenmesi.
+
+---
+
+## 🎨 Visual and Auditory Style (Görsel ve İşitsel Stil)
+
+* **Görsel Stil:** Unity 6 **URP** üzerinde **3D izometrik, stilize düşük-orta poligon** karanlık fantastik (*dark fantasy*) görsel dil. Sıcak meşale ışıkları ile soğuk taş zindan kontrastı, zehirli koridorlarda belirgin yeşil parıltı, Zaman Rünü aktifken mavi-mor ekran kenarı (vinyet) efekti ve her birimin rolünü (lider, savaşçı, yük vagonu, VIP) tek bakışta okutan net siluet ve renk kodlaması.
+* **İşitsel Stil:** Zindan gerilimini hissettiren ritmik orta çağ/perküsyon tabanlı arka plan müziği; metal zırh ve ahşap vagon tekerleği sesleri, zincir kopma/birleşme mekanik tıkları, Zaman Rünü kullanımında **tersine akan (*reverse swoosh*)** ses efekti ve Kanlı Ay/VIP olaylarında belirgin borazan/çan uyarıları.
+
+---
+
+## 🚫 Out of Box (Kapsam Dışı Olanlar)
+
+* **Çok Oyunculu / Online Sistemler:** Co-op, PvP veya çevrimiçi sunucu tabanlı liderlik tablosu *(liderlik tablosu yalnızca yerel/offline çalışır)*.
+* **Prosedürel Sonsuz Harita / Açık Dünya:** Rastgele sonsuz zindan üretimi yerine elle tasarlanmış düğüm/oda tabanlı sınırlı zindan haritaları kullanılır.
+* **Seslendirme & Uzun Ara Sahneler:** Voice acting, sinematik cutscene'ler ve dallanan diyalog/hikâye ağaçları kapsam dışıdır.
+* **Derin RPG Sistemleri:** Kapsamlı eşya üretimi (*crafting*), devasa yetenek ağaçları (*skill tree*) ve kozmetik/skin mağazası yoktur.
+* **Çoklu Platform:** Mobil/konsol portları kapsam dışıdır; hedef platform yalnızca **PC (Klavye & Fare)** sürümüdür.
+
+---
+
 ## 🧩 Veri Yapıları & Mekanik Eşleştirmesi (Slide 6)
 
 | Oyuncunun Gördüğü | Geliştiricinin Yazdığı | Sınıf |
