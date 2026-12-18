@@ -19,3 +19,4 @@ MonoBehaviour:
   speed: 4
   special: 2
   reach: 1
+  leader: 0

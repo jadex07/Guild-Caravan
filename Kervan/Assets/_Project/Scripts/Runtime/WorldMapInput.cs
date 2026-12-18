@@ -42,6 +42,8 @@ namespace Game.Runtime
         private GameObject prompt, choices, routePanel;
         private Text promptText, routeText;
         private float noticeUntil;
+        private string routeNote;
+        private int shownLeft = int.MinValue;
 
         public bool AmbushShown => choices != null && choices.activeSelf && prompt.activeSelf;
         public bool Travelling => destination != null;
@@ -106,6 +108,8 @@ namespace Game.Runtime
                 prompt.SetActive(false);
             }
 
+            if (GameState.Instance.Ended != null)
+                return;
             if (destination != null)
                 Drive();
 
@@ -122,9 +126,19 @@ namespace Game.Runtime
 
         private void Drive()
         {
+            GameState state = GameState.Instance;
             Vector3 pos = caravan.transform.position;
-            travelled += Flat(pos - lastPos).magnitude;
+            float step = Flat(pos - lastPos).magnitude;
+            travelled += step;
             lastPos = pos;
+            if (state.Inn.Active != null)
+                state.QuestTravelled += step;
+            ShowDeadline(state);
+            if (state.CheckLost())
+            {
+                caravan.Paused = true;
+                return;
+            }
 
             while (!caravan.Paused && events.Due(travelled, out RoadEvent e))
             {
@@ -194,7 +208,10 @@ namespace Game.Runtime
             lastPos = caravan.transform.position;
             caravan.Go(cities[route[leg]].transform.position);
 
-            routeText.text = "Rota: " + Names(route, 0) + "   ·   Dijkstra: " + Mathf.RoundToInt(cost) + " birim   ·   BFS: en az " + hops + " yol";
+            routeNote = "Rota: " + Names(route, 0) + "   ·   Dijkstra: " + Mathf.RoundToInt(cost) + " birim   ·   BFS: en az " + hops + " yol";
+            routeText.text = routeNote;
+            shownLeft = int.MinValue;
+            ShowDeadline(GameState.Instance);
             routePanel.SetActive(true);
             DrawRoute();
             return true;
@@ -224,7 +241,20 @@ namespace Game.Runtime
             caravan.Paused = true;
             int loss = FleeLoss();
             Show("Goblin pususu!  Güçleri " + EncounterData.Power(ambush.enemies) + ", kervanın " + EncounterData.Power(ambush.party)
-                + ".\nKaçarsan " + loss + " altın kaybedersin.", true);
+                + ".\nKaçarsan " + loss + " altın ve 1 yük vagonu kaybedersin.", true);
+        }
+
+        /// <summary>Adds the Blood Moon countdown to the route note; rebuilds the text only when the number changes.</summary>
+        private void ShowDeadline(GameState state)
+        {
+            Quest quest = state.Inn.Active;
+            if (quest == null || quest.Deadline <= 0)
+                return;
+            int left = Mathf.Max(0, Mathf.CeilToInt(quest.Deadline - state.QuestTravelled));
+            if (left == shownLeft)
+                return;
+            shownLeft = left;
+            routeText.text = routeNote + "\nKanlı Ay: kalan " + left + " birim";
         }
 
         private void DrawRoute()
@@ -262,9 +292,16 @@ namespace Game.Runtime
             if (!AmbushShown)
                 return;
             int loss = FleeLoss();
-            GameState.Instance.Gold -= loss;
+            GameState state = GameState.Instance;
+            state.Gold -= loss;
+            state.Cargo--;
+            if (state.CheckLost())
+            {
+                prompt.SetActive(false);
+                return;
+            }
             caravan.Paused = false;
-            Notice("Kaçtın:  -" + loss + " altın");
+            Notice("Kaçtın:  -" + loss + " altın, 1 vagon geride kaldı");
         }
 
         /// <summary>Ambush choice: fight; a won battle brings the caravan back here to finish the trip.</summary>
@@ -320,7 +357,7 @@ namespace Game.Runtime
             MakeButton(crt, font, 10f, "Savaş", Fight).color = new Color(0.45f, 0.2f, 0.12f, 0.95f);
             prompt.SetActive(false);
 
-            Image rp = SceneNav.Panel(canvasGo.transform, "Route", new Vector2(0.5f, 0f), new Vector2(-500f, 110f), new Vector2(1000f, 44f));
+            Image rp = SceneNav.Panel(canvasGo.transform, "Route", new Vector2(0.5f, 0f), new Vector2(-560f, 110f), new Vector2(1120f, 72f));
             routePanel = rp.gameObject;
             routeText = SceneNav.Label(rp.transform, font, 22, TextAnchor.MiddleCenter);
             routePanel.SetActive(false);

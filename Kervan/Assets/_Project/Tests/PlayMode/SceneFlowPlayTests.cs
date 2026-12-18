@@ -106,6 +106,7 @@ namespace Game.Tests.PlayMode
             Assert.Greater(loss, 0);
             input.Flee();
             Assert.AreEqual(gold - loss, GameState.Instance.Gold);
+            Assert.AreEqual(Verdict.StartCargo - 1, GameState.Instance.Cargo, "a wagon is left behind");
 
             end = Time.realtimeSinceStartup + 10f;
             while (GameState.Instance.CurrentCity != "Kumkale" && Time.realtimeSinceStartup < end)
@@ -278,6 +279,21 @@ namespace Game.Tests.PlayMode
             Assert.AreEqual("Tuzla", GameState.Instance.CurrentCity, "the trip goes on after the fight");
             Assert.IsNull(GameState.Instance.TripTo);
             Assert.AreEqual(-1, GameState.Instance.StormRoad, "the storm is over once the trip ends");
+
+            // Losing every wagon ends the run; a new run starts at the inn and keeps the leaderboard.
+            GameState state = GameState.Instance;
+            int runs = state.Runs.Count;
+            state.Cargo = 0;
+            Assert.IsTrue(state.CheckLost());
+            Assert.AreEqual("Kervan Düştü", state.Ended);
+            yield return Snap("9_game_over");
+            state.NewRun();
+            yield return WaitForScene(SceneNames.Inn);
+            Assert.IsNull(state.Ended);
+            Assert.AreEqual(100, state.Gold);
+            Assert.AreEqual(Verdict.StartCargo, state.Cargo);
+            Assert.AreEqual(3, state.Inn.Count);
+            Assert.AreEqual(runs, state.Runs.Count);
         }
     }
 }

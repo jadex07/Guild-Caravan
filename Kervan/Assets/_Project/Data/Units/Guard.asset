@@ -12,10 +12,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e171477177b762c41af17d7da774f50b, type: 3}
   m_Name: Guard
   m_EditorClassIdentifier: Game.Runtime::Game.Runtime.UnitData
-  displayName: "Muhaf\u0131z"
+  displayName: "Lider \u015E\xF6valye"
   prefab: {fileID: 26428428989331431, guid: 55a99cdbdeaa1084198115db12d3f0e0, type: 3}
   hp: 40
   power: 6
   speed: 3
   special: 1
   reach: 0
+  leader: 1

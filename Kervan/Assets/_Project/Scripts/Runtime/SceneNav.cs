@@ -21,7 +21,8 @@ namespace Game.Runtime
         private Text boardText;
         private Button takeQuest;
         private readonly UIScreenStack screens = new UIScreenStack();
-        private GameObject menuScreen, controlsScreen, marketScreen, boardScreen, marketButton;
+        private GameObject menuScreen, controlsScreen, marketScreen, boardScreen, marketButton, endScreen;
+        private Text endText;
 
         // Guild market table: one row per bag slot shown, sorted by a clicked column.
         private const int MarketRows = 8;
@@ -41,7 +42,7 @@ namespace Game.Runtime
 
         // Last values drawn, so Update only builds strings when something changed (zero-GC idle frames).
         private string sceneName;
-        private int shownGold = int.MinValue;
+        private int shownGold = int.MinValue, shownCargo = -1;
         private string shownCity;
         private bool shownMoving;
         private int shownQueued = -1;
@@ -59,7 +60,7 @@ namespace Game.Runtime
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1600f, 900f);
 
-            Image statusBg = Panel(canvasGo.transform, "Status", new Vector2(0f, 1f), new Vector2(16f, -16f), new Vector2(420f, 48f));
+            Image statusBg = Panel(canvasGo.transform, "Status", new Vector2(0f, 1f), new Vector2(16f, -16f), new Vector2(560f, 48f));
             status = Label(statusBg.transform, font, 22, TextAnchor.MiddleLeft);
 
             Image buttonBg = Panel(canvasGo.transform, "NavButton", new Vector2(0.5f, 0f), new Vector2(-170f, 32f), new Vector2(340f, 64f));
@@ -67,7 +68,7 @@ namespace Game.Runtime
             button.onClick.AddListener(Go);
             buttonText = Label(buttonBg.transform, font, 26, TextAnchor.MiddleCenter);
 
-            Image boardBg = Panel(canvasGo.transform, "Quests", new Vector2(0f, 1f), new Vector2(16f, -72f), new Vector2(420f, 150f));
+            Image boardBg = Panel(canvasGo.transform, "Quests", new Vector2(0f, 1f), new Vector2(16f, -72f), new Vector2(560f, 150f));
             board = boardBg.gameObject;
             boardText = Label(boardBg.transform, font, 20, TextAnchor.UpperLeft);
             var brt = (RectTransform)boardText.transform;
@@ -109,11 +110,12 @@ namespace Game.Runtime
             }
 
             GameState state = GameState.Instance;
-            if (state.Gold != shownGold || state.CurrentCity != shownCity)
+            if (state.Gold != shownGold || state.CurrentCity != shownCity || state.Cargo != shownCargo)
             {
                 shownGold = state.Gold;
                 shownCity = state.CurrentCity;
-                status.text = "  Altın: " + shownGold + "   |   Konum: " + shownCity;
+                shownCargo = state.Cargo;
+                status.text = "  Altın: " + shownGold + "   |   Vagon: " + shownCargo + "   |   Konum: " + shownCity;
                 navDirty = true;
             }
 
@@ -131,7 +133,7 @@ namespace Game.Runtime
                 return;
             navDirty = false;
 
-            bool show = SceneFlow.TryGetAction(sceneName, shownCity, moving, out string label, out target);
+            bool show = SceneFlow.TryGetAction(sceneName, shownCity, moving, out string label, out target) && state.Ended == null;
             button.gameObject.SetActive(show);
             marketButton.SetActive(sceneName == SceneNames.City);
             if (show)
@@ -206,6 +208,17 @@ namespace Game.Runtime
                 : "Yük: " + bag.Weight + " / " + bag.Capacity + "     Toplam değer: " + bag.Value + " altın";
         }
 
+        /// <summary>The run is over: shows why, with a button for a new run.</summary>
+        public void ShowEnd(string title, string reason)
+        {
+            screens.Clear();
+            endText.text = title + "\n\n<size=26>" + reason + "</size>";
+            endScreen.SetActive(true);
+            navDirty = true;
+        }
+
+        public void HideEnd() => endScreen.SetActive(false);
+
         /// <summary>Esc / Geri: closes the top menu screen; false when none is open.</summary>
         public bool Back() => screens.Pop();
 
@@ -242,6 +255,7 @@ namespace Game.Runtime
             help.text = "Kontroller\n\n"
                 + "Harita: bir şehre tıkla, kervan yola çıkar. Yolda pusu: Kaç ya da Savaş.\n"
                 + "Han: \"Görevi Al\" sıradaki görevi kervana katar; hedefe varınca altın.\n"
+                + "Kazan: VIP elçiyi Kanlı Ay dolmadan teslim et. Kaybet: Lider Şövalye düşer ya da 3 vagon da gider.\n"
                 + "Şehir: Tab → Lonca Pazarı; sütun başlığına tıkla sırala, Sat ile ganimeti sat.\n"
                 + "Diziliş: dosta tıkla seç · Q arkasından böl, öne al · R ters çevir ·\n"
                 + "    başka dosta tıkla yer değiştir · Otomatik Diz · Ctrl+Z geri al · Ctrl+Y yinele\n"
@@ -258,6 +272,14 @@ namespace Game.Runtime
             brt2.offsetMax = new Vector2(-30f, -26f);
             MenuButton(boardScreen.transform, new Vector2(0.5f, 0f), new Vector2(-120f, 24f), new Vector2(240f, 56f), "Geri", () => Back());
             boardScreen.SetActive(false);
+
+            endScreen = MakeScreen(root, "EndScreen", new Vector2(760f, 320f));
+            endText = Label(endScreen.transform, font, 44, TextAnchor.UpperCenter);
+            var ert = (RectTransform)endText.transform;
+            ert.offsetMin = new Vector2(30f, 100f);
+            ert.offsetMax = new Vector2(-30f, -30f);
+            MenuButton(endScreen.transform, new Vector2(0.5f, 0f), new Vector2(-140f, 28f), new Vector2(280f, 60f), "Yeniden Başla", () => GameState.Instance.NewRun());
+            endScreen.SetActive(false);
 
             marketScreen = MakeScreen(root, "MarketScreen", new Vector2(900f, 620f));
             Text mtitle = Label(marketScreen.transform, font, 34, TextAnchor.UpperCenter);
@@ -315,12 +337,7 @@ namespace Game.Runtime
         }
 
         /// <summary>Inn: the caravan takes the quest at the front of the line. Public so tests can press it.</summary>
-        public void TakeQuest()
-        {
-            GameState state = GameState.Instance;
-            if (state.Inn.TakeNext())
-                state.GoldAtTakeOff = state.Gold;
-        }
+        public void TakeQuest() => GameState.Instance.TakeQuest();
 
         private void RefreshBoard(InnQueue inn)
         {
@@ -340,10 +357,11 @@ namespace Game.Runtime
                     text += "\n  (kimse yok)";
             }
             boardText.text = text;
-            ((RectTransform)board.transform).sizeDelta = new Vector2(420f, atInn ? 150f : 44f);
+            ((RectTransform)board.transform).sizeDelta = new Vector2(560f, atInn ? 150f : 44f);
         }
 
-        private static string Describe(Quest q) => (q.Vip ? "[VIP] " : "") + q.Title + " → " + q.Destination + "  (+" + q.Reward + " altın)";
+        private static string Describe(Quest q) => (q.Vip ? "[VIP] " : "") + q.Title + " → " + q.Destination + "  (+" + q.Reward + " altın"
+            + (q.Deadline > 0 ? ", Kanlı Ay: " + q.Deadline + " birim" : "") + ")";
 
         internal static Image Panel(Transform parent, string name, Vector2 anchor, Vector2 pos, Vector2 size)
         {

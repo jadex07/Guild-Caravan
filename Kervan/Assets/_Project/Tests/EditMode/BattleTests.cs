@@ -298,6 +298,20 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void LeaderFalls_IsALoss_EvenWithAlliesStanding()
+        {
+            var b = new Battle(new[]
+            {
+                new Fighter("Lider", Side.Party, 3, 1, 1) { Leader = true },
+                new Fighter("Okçu", Side.Party, 30, 1, 1, Move.Attack, Reach.Ranged),
+                new Fighter("E", Side.Enemy, 50, 5, 9),
+            }, 0);
+            b.RunEnemies();
+            Assert.IsTrue(b.Fighters[1].Alive);
+            Assert.AreEqual(Outcome.Lost, b.Outcome);
+        }
+
+        [Test]
         public void PartyWipe_IsALoss()
         {
             var b = new Battle(new[]

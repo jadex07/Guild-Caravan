@@ -1,5 +1,6 @@
 using Game.Simulation;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Game.Runtime
 {
@@ -15,7 +16,7 @@ namespace Game.Runtime
         public int Gold = 100;
 
         /// <summary>The inn's quest line and the quest the caravan carries.</summary>
-        public readonly InnQueue Inn = new InnQueue();
+        public InnQueue Inn = new InnQueue();
 
         /// <summary>A trip cut short by an ambush fight: where it was heading and where the caravan stood. Null when none.</summary>
         public string TripTo;
@@ -31,9 +32,18 @@ namespace Game.Runtime
         public int[] Formation;
 
         /// <summary>The caravan's loot; it can carry 12 weight.</summary>
-        public readonly Bag Bag = new Bag(12);
+        public Bag Bag = new Bag(12);
 
-        /// <summary>Every delivered quest and what its trip earned.</summary>
+        /// <summary>Cargo wagons the caravan still has; an ambush fled leaves one behind.</summary>
+        public int Cargo = Verdict.StartCargo;
+
+        /// <summary>Road covered since the carried quest was taken, against its Blood Moon deadline.</summary>
+        public float QuestTravelled;
+
+        /// <summary>The end screen's title once the run is won or lost; null while it goes on.</summary>
+        public string Ended;
+
+        /// <summary>Every delivered quest and what its trip earned; kept across new runs.</summary>
         public readonly Leaderboard Runs = new Leaderboard();
 
         /// <summary>Gold when the carried quest was taken, to work out what the trip earned.</summary>
@@ -45,7 +55,7 @@ namespace Game.Runtime
             new Quest("Tüccar Kerem", "Kumkale", 40),
             new Quest("Elçi Leyla", "Tuzla", 60),
             new Quest("Şifacı Nur", "Yesilvadi", 45),
-            new Quest("Kraliyet Elçisi", "Demirgecit", 120, vip: true),
+            new Quest("Kraliyet Elçisi", "Tuzla", 120, vip: true, deadline: 120),
             new Quest("Demirci Ali", "Demirgecit", 50)
         };
         private int nextArrival;
@@ -58,9 +68,60 @@ namespace Game.Runtime
             var go = new GameObject("GameState");
             DontDestroyOnLoad(go);
             Instance = go.AddComponent<GameState>();
-            for (int i = 0; i < 3; i++)
-                Instance.NextArrival();
+            Instance.SeedInn();
             go.AddComponent<SceneNav>();
+        }
+
+        private void SeedInn()
+        {
+            nextArrival = 0;
+            for (int i = 0; i < 3; i++)
+                NextArrival();
+        }
+
+        /// <summary>Starts a new run at the inn; the leaderboard stays.</summary>
+        public void NewRun()
+        {
+            CurrentCity = SceneNames.HomeCity;
+            Gold = 100;
+            Inn = new InnQueue();
+            TripTo = TripNext = null;
+            StormRoad = -1;
+            Formation = null;
+            Bag = new Bag(12);
+            GoldAtTakeOff = 0;
+            Cargo = Verdict.StartCargo;
+            QuestTravelled = 0f;
+            Ended = null;
+            SeedInn();
+            GetComponent<SceneNav>().HideEnd();
+            SceneManager.LoadScene(SceneNames.Inn);
+        }
+
+        /// <summary>The caravan takes the next quest at the inn with a full train of wagons.</summary>
+        public bool TakeQuest()
+        {
+            if (!Inn.TakeNext())
+                return false;
+            GoldAtTakeOff = Gold;
+            Cargo = Verdict.StartCargo;
+            QuestTravelled = 0f;
+            return true;
+        }
+
+        /// <summary>Ends the run if a lose rule is met; true when it did.</summary>
+        public bool CheckLost(bool leaderAlive = true)
+        {
+            string reason = Verdict.LoseReason(leaderAlive, Cargo, QuestTravelled, Inn.Active != null ? Inn.Active.Deadline : 0);
+            if (reason != null)
+                End("Kervan Düştü", reason);
+            return reason != null;
+        }
+
+        private void End(string title, string reason)
+        {
+            Ended = title;
+            GetComponent<SceneNav>().ShowEnd(title, reason);
         }
 
         private void NextArrival()
@@ -80,6 +141,8 @@ namespace Game.Runtime
                 Gold += reward;
                 Runs.Add(new RunRecord(SceneNames.HomeCity + " → " + city + "  (" + quest.Title + ")", Gold - GoldAtTakeOff));
                 NextArrival();
+                if (Verdict.Won(quest, Cargo))
+                    End("Zafer!", quest.Title + " " + city + "'ya Lider Şövalye ve " + Cargo + " yük vagonuyla ulaştı.");
             }
             return reward;
         }
