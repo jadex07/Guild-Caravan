@@ -21,6 +21,9 @@ namespace Game.Runtime
         public string TripTo;
         public Vector3 TripAt;
 
+        /// <summary>The party's marching order from the last fight (roster indices, front first); null before the first.</summary>
+        public int[] Formation;
+
         // Quests that come to the inn, in turn; each delivery brings the next one.
         private static readonly Quest[] Arrivals =
         {

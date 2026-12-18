@@ -1,6 +1,7 @@
 using Game.Simulation;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -9,7 +10,8 @@ namespace Game.Runtime
 {
     /// <summary>
     /// Persistent HUD: a status line, the quest board under it (the inn's line and the carried quest; take the next one
-    /// at the inn) and the one navigation button <see cref="SceneFlow"/> asks for.
+    /// at the inn), the one navigation button <see cref="SceneFlow"/> asks for, and the menu (Esc), whose screens stack on a
+    /// <see cref="UIScreenStack"/> so Esc / Geri goes back one screen at a time.
     /// </summary>
     public sealed class SceneNav : MonoBehaviour
     {
@@ -18,6 +20,11 @@ namespace Game.Runtime
         private GameObject board;
         private Text boardText;
         private Button takeQuest;
+        private readonly UIScreenStack screens = new UIScreenStack();
+        private GameObject menuScreen, controlsScreen;
+        private Font font;
+
+        public UIScreenStack Screens => screens;
         private Text buttonText;
         private string target;
         private CaravanMover caravan;
@@ -33,7 +40,7 @@ namespace Game.Runtime
 
         private void Awake()
         {
-            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
             var canvasGo = new GameObject("HUD", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             canvasGo.transform.SetParent(transform, false);
@@ -63,6 +70,8 @@ namespace Game.Runtime
             takeQuest.onClick.AddListener(TakeQuest);
             Label(takeBg.transform, font, 22, TextAnchor.MiddleCenter).text = "Görevi Al";
 
+            MakeMenu();
+
             if (FindAnyObjectByType<EventSystem>() == null)
             {
                 var es = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
@@ -80,6 +89,10 @@ namespace Game.Runtime
 
         private void Update()
         {
+            Keyboard keys = Keyboard.current;
+            if (keys != null && keys.escapeKey.wasPressedThisFrame && !Back())
+                OpenMenu();
+
             GameState state = GameState.Instance;
             if (state.Gold != shownGold || state.CurrentCity != shownCity)
             {
@@ -114,6 +127,60 @@ namespace Game.Runtime
         {
             if (target != null)
                 SceneManager.LoadScene(target);
+        }
+
+        public void OpenMenu() => screens.Push(menuScreen);
+        public void OpenControls() => screens.Push(controlsScreen);
+
+        /// <summary>Esc / Geri: closes the top menu screen; false when none is open.</summary>
+        public bool Back() => screens.Pop();
+
+        private void MakeMenu()
+        {
+            var canvasGo = new GameObject("Menu", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            canvasGo.transform.SetParent(transform, false);
+            canvasGo.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            canvasGo.GetComponent<Canvas>().sortingOrder = 10;
+            var scaler = canvasGo.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1600f, 900f);
+            Transform root = canvasGo.transform;
+
+            MenuButton(root, new Vector2(1f, 1f), new Vector2(-196f, -16f), new Vector2(180f, 48f), "Menü (Esc)", OpenMenu);
+
+            menuScreen = Panel(root, "MenuScreen", new Vector2(0.5f, 0.5f), new Vector2(-200f, 0f), new Vector2(400f, 300f)).gameObject;
+            menuScreen.GetComponent<Image>().color = new Color(0.08f, 0.06f, 0.05f, 0.92f);
+            Text title = Label(menuScreen.transform, font, 34, TextAnchor.UpperCenter);
+            ((RectTransform)title.transform).offsetMax = new Vector2(0f, -24f);
+            title.text = "Menü";
+            MenuButton(menuScreen.transform, new Vector2(0.5f, 0.5f), new Vector2(-140f, -10f), new Vector2(280f, 56f), "Kontroller", OpenControls);
+            MenuButton(menuScreen.transform, new Vector2(0.5f, 0.5f), new Vector2(-140f, -80f), new Vector2(280f, 56f), "Devam", screens.Clear);
+            menuScreen.SetActive(false);
+
+            controlsScreen = Panel(root, "ControlsScreen", new Vector2(0.5f, 0.5f), new Vector2(-460f, 0f), new Vector2(920f, 440f)).gameObject;
+            controlsScreen.GetComponent<Image>().color = new Color(0.08f, 0.06f, 0.05f, 0.92f);
+            Text help = Label(controlsScreen.transform, font, 24, TextAnchor.UpperLeft);
+            var hrt = (RectTransform)help.transform;
+            hrt.offsetMin = new Vector2(30f, 90f);
+            hrt.offsetMax = new Vector2(-30f, -26f);
+            help.text = "Kontroller\n\n"
+                + "Harita: bir şehre tıkla, kervan yola çıkar. Yolda pusu: Kaç ya da Savaş.\n"
+                + "Han: \"Görevi Al\" sıradaki görevi kervana katar; hedefe varınca altın.\n"
+                + "Diziliş: dosta tıkla seç · Q arkasından böl, öne al · R ters çevir ·\n"
+                + "    başka dosta tıkla yer değiştir · Ctrl+Z geri al · Ctrl+Y yinele\n"
+                + "Savaş: düşmana tıkla saldır · yanındaki dosta tıkla yer değiştir ·\n"
+                + "    Zaman Rünü son hamleyi geri sarar\n"
+                + "Esc: menü / bir önceki ekran";
+            MenuButton(controlsScreen.transform, new Vector2(0.5f, 0f), new Vector2(-120f, 24f), new Vector2(240f, 56f), "Geri", () => Back());
+            controlsScreen.SetActive(false);
+        }
+
+        private void MenuButton(Transform parent, Vector2 anchor, Vector2 pos, Vector2 size, string text, UnityEngine.Events.UnityAction onClick)
+        {
+            Image bg = Panel(parent, text, anchor, pos, size);
+            bg.color = new Color(0.25f, 0.17f, 0.1f, 0.95f);
+            bg.gameObject.AddComponent<Button>().onClick.AddListener(onClick);
+            Label(bg.transform, font, 24, TextAnchor.MiddleCenter).text = text;
         }
 
         /// <summary>Inn: the caravan takes the quest at the front of the line. Public so tests can press it.</summary>

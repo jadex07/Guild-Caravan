@@ -122,6 +122,31 @@ namespace Game.Simulation
             return true;
         }
 
+        /// <summary>The party member at the back of the caravan.</summary>
+        public int PartyLast => party.Last;
+
+        public int PartyCount => party.Count;
+
+        /// <summary>The party's order, front first, as roster indices (for saving the formation).</summary>
+        public void CopyPartyOrder(int[] order) => party.CopyTo(order, 0);
+
+        /// <summary>Formation: puts back a saved order. Refused unless it is the same party members, each once.</summary>
+        public bool LoadPartyOrder(int[] order)
+        {
+            if (!Arranging || order == null || order.Length != party.Count)
+                return false;
+            for (int i = 0; i < order.Length; i++)
+            {
+                if (!IsPartyMember(order[i]))
+                    return false;
+                for (int j = 0; j < i; j++)
+                    if (order[j] == order[i])
+                        return false;
+            }
+            party.Load(order, 0);
+            return true;
+        }
+
         private bool IsPartyMember(int fighter) => fighter >= 0 && fighter < Fighters.Length && Fighters[fighter].Side == Side.Party;
 
         public bool IsPlayerTurn => Outcome == Outcome.None && Current.Side == Side.Party;

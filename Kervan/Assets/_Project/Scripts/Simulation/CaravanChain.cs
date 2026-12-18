@@ -21,6 +21,9 @@ namespace Game.Simulation
 
         public void Reverse() => line.Reverse();
 
+        /// <summary>The fighter at the back of the chain, fallen or not.</summary>
+        public int Last => line.Last.Value;
+
         /// <summary>
         /// Splits the caravan behind <paramref name="fighter"/> and joins the cut-off tail back on in front:
         /// A B C D, after B → C D A B. Two O(1) concats after the O(n) split.

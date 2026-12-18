@@ -31,7 +31,7 @@ Update'te çöp yok, veri ScriptableObject'te, testsiz merge yok, her koleksiyon
   - [x] `DoublyLinkedList<T>` + testler + Big-O notu
   - [x] Savaşta diziliş: her taraf bir `CaravanChain`; yakın dövüş sadece ön saftan ön safa, menzilli karşısındakine (yoksa en sondakine); **Yer Değiştir** hamlesi (yanındaki dostla); ölen sıradan çıkar, sıra öne kayar; Zaman Rünü dizilişi de geri sarar
   - [x] Savaş öncesi diziliş aşaması: dosta tıkla seç, Q böl-birleştir (`SplitAfter` + `Concat`), R ters çevir (`Reverse`), iki dosta tıkla yer değiştir, Savaşa Başla
-  - [ ] (İsteğe bağlı) Dizilişi `GameState`'te tutup sonraki savaşlara taşımak
+  - [x] Diziliş `GameState`'te tutuluyor, sonraki savaş o dizilişle açılıyor (Sprint 4)
 - [x] **Sprint 3 – Inn & Encounters:** `InnQueue` (RingQueue), `ObjectPool`, sol üst görev tablosu, yol olayları (pusu: kaç/savaş)
   - [x] Temel sıra tabanlı savaş: `TurnQueue` (RingQueue + insertion sort), `Game.Simulation`, `UnitData`/`EncounterData` asset'leri
   - [x] `InnQueue`: handa sıradaki görevi al (`Dequeue`), hedef şehre varınca altın; her teslimde hana yeni görev gelir
@@ -40,7 +40,10 @@ Update'te çöp yok, veri ScriptableObject'te, testsiz merge yok, her koleksiyon
   - [x] `ObjectPool<T>` (ArrayStack üstünde) → savaştaki uçan hasar yazıları yeniden kullanılıyor
   - [x] Geçici "Test Savaşı" butonu kalktı
   - [ ] (İsteğe bağlı) Mağara: oda oda bölüm, her odadan sonra devam / çık
-- [ ] **Sprint 4 – Formation Editor:** `IEditorCommand`, `FormationEditHistory` (ArrayStack + Command), `UIScreenStack`, Ctrl+Z / Ctrl+Y
+- [x] **Sprint 4 – Formation Editor:** `IEditorCommand`, `FormationEditHistory` (ArrayStack + Command), `UIScreenStack`, Ctrl+Z / Ctrl+Y
+  - [x] `ReverseCommand`, `SwapCommand`, `RotateCommand` (geri alma: eski sondakinin arkasından yeniden böl)
+  - [x] `FormationEditHistory`: geri al / yinele yığınları, yeni hamle yinelemeyi temizler; diziliş ekranında Ctrl+Z / Ctrl+Y ve butonlar
+  - [x] `UIScreenStack`: Menü (Esc) → Kontroller; Esc / Geri bir önceki ekrana döner
 - [ ] **Sprint 5 – Guild Market:** 4+ sıralama (insertion, merge, hybrid quick, linked-list merge, greedy, heap partial sort) → `GuildMarketBoard`, Auto-Arrange, Auto-Load, liderlik tablosu
 - [ ] **Sprint 6 – Vertical Slice:**
   - [x] `RingBufferDeque` + `TimeRune` (son 10 hamle, zero-GC, 3 hak, yenilgiyi de geri sarar)

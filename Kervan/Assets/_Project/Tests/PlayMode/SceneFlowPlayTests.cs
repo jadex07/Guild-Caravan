@@ -70,6 +70,15 @@ namespace Game.Tests.PlayMode
             Assert.AreEqual(SceneNames.HomeCity, GameState.Instance.CurrentCity);
             yield return Snap("1_inn");
 
+            Nav.OpenMenu();
+            Nav.OpenControls();
+            Assert.AreEqual(2, Nav.Screens.Count);
+            yield return Snap("1b_menu_controls");
+            Assert.IsTrue(Nav.Back());
+            Assert.AreEqual("MenuScreen", Nav.Screens.Top.name, "Back returns to the menu");
+            Assert.IsTrue(Nav.Back());
+            Assert.IsFalse(Nav.Back());
+
             InnQueue inn = GameState.Instance.Inn;
             Assert.AreEqual(3, inn.Count);
             Nav.TakeQuest();
@@ -151,6 +160,7 @@ namespace Game.Tests.PlayMode
             float end = Time.realtimeSinceStartup + 10f;
             while (!input.AmbushShown && Time.realtimeSinceStartup < end)
                 yield return null;
+            GameState.Instance.Formation = new[] { 2, 1, 0 }; // as if the last fight ended reversed
             input.Fight();
             yield return WaitForScene(SceneNames.Battle);
             Time.timeScale = 4f;
@@ -159,16 +169,22 @@ namespace Game.Tests.PlayMode
                 var view = Object.FindAnyObjectByType<BattleView>();
                 yield return null;
                 Assert.IsTrue(view.Battle.Arranging, "the fight opens with the formation phase");
+                Assert.AreEqual(0, view.Battle.Rank(2), "the saved formation is back: mage leads");
                 view.Pick(0);
                 yield return null;
-                yield return Snap("5a_formation");
+                yield return Snap("5a_formation_saved");
                 Assert.IsTrue(view.ReverseLine());
-                Assert.AreEqual(0, view.Battle.Rank(2), "mage leads after R");
+                Assert.AreEqual(0, view.Battle.Rank(0), "guard leads after R");
+                Assert.IsTrue(view.UndoEdit());
+                Assert.AreEqual(0, view.Battle.Rank(2), "Ctrl+Z");
+                Assert.IsTrue(view.RedoEdit());
+                Assert.AreEqual(0, view.Battle.Rank(0), "Ctrl+Y");
+                Assert.IsFalse(view.RedoEdit());
                 yield return new WaitForSeconds(1f);
-                yield return Snap("5b_formation_reversed");
-                Assert.IsTrue(view.ReverseLine());
+                yield return Snap("5b_formation_edited");
                 view.BeginBattle();
                 Assert.IsFalse(view.Battle.Arranging);
+                CollectionAssert.AreEqual(new[] { 0, 1, 2 }, GameState.Instance.Formation, "the formation is kept for the next fight");
                 yield return WaitIdle(view);
                 Assert.IsTrue(view.Battle.IsPlayerTurn);
                 yield return Snap("5_battle_start");
