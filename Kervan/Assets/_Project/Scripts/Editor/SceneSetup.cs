@@ -167,10 +167,11 @@ namespace Game.Editor
                 Fighter f = battle.Fighters[i];
                 bool ours = f.Side == Side.Party;
                 int row = ours ? party++ : enemy++;
-                var pos = new Vector3(ours ? -3.6f + row * 0.3f : 3.6f - row * 0.3f, 0f, -2.2f + row * 2.2f);
+                float x = 1.6f + row * 1.5f; // single file, front of the line nearest the enemy
+                var pos = new Vector3(ours ? -x : x, 0f, 0f);
                 var go = (GameObject)PrefabUtility.InstantiatePrefab(encounter.Unit(i).prefab, fighters);
                 go.name = f.Name;
-                go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, ours ? -65f : 65f, 0f)); // models face -Z
+                go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, ours ? 100f : -100f, 0f)); // models face +Z; turn slightly to camera
                 var col = go.AddComponent<CapsuleCollider>();
                 col.center = new Vector3(0f, 0.9f, 0f);
                 col.height = 1.8f;
@@ -182,8 +183,8 @@ namespace Game.Editor
             view.fighters = animators;
 
             var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
-            camGo.transform.position = new Vector3(0f, 3.8f, -8f);
-            camGo.transform.LookAt(new Vector3(0f, 1f, 0.3f));
+            camGo.transform.position = new Vector3(0f, 3.5f, -9f);
+            camGo.transform.LookAt(new Vector3(0f, 1f, 0f));
             camGo.AddComponent<Camera>().fieldOfView = 45f;
 
             EditorSceneManager.SaveScene(scene, Scenes + SceneNames.Battle + ".unity");
