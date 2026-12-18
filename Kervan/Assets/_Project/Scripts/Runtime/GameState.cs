@@ -24,6 +24,15 @@ namespace Game.Runtime
         /// <summary>The city the caravan was driving to when the ambush struck, and the distance covered so far.</summary>
         public string TripNext;
         public float TripTravelled;
+        /// <summary>Road events still ahead on the cut trip, nearest first.</summary>
+        public RoadEvent[] TripEvents = new RoadEvent[0];
+        public float[] TripEventAt = new float[0];
+
+        /// <summary>The cave being explored and the room being fought (0 = first); null outside a cave.</summary>
+        public CaveData Cave;
+        public int CaveRoom;
+        /// <summary>The cave's treasure is taken; its entrance is not offered again this run.</summary>
+        public bool CaveCleared;
 
         /// <summary>The road a storm made harder on the current trip, or -1.</summary>
         public int StormRoad = -1;
@@ -93,6 +102,9 @@ namespace Game.Runtime
             Cargo = Verdict.StartCargo;
             QuestTravelled = 0f;
             Ended = null;
+            Cave = null;
+            CaveRoom = 0;
+            CaveCleared = false;
             SeedInn();
             GetComponent<SceneNav>().HideEnd();
             SceneManager.LoadScene(SceneNames.Inn);

@@ -30,6 +30,25 @@ namespace Game.Editor
             ("Demirgecit", "Tuzla")
         };
 
+        /// <summary>A heap of rocks beside the road where the cave opens.</summary>
+        private static void CaveMarker(CaveData cave)
+        {
+            if (cave == null)
+                return;
+            Vector3 a = Vector3.zero, b = Vector3.zero;
+            foreach (var c in Cities)
+            {
+                if (c.name == cave.roadA) a = c.pos;
+                if (c.name == cave.roadB) b = c.pos;
+            }
+            Vector3 at = Vector3.Lerp(a, b, cave.along);
+            Vector3 side = Vector3.Cross(Vector3.up, (b - a).normalized) * 3.5f;
+            Transform group = AssetUtil.Group("Cave");
+            AssetUtil.Spawn(AssetUtil.Nature + "Rock_Medium_1.fbx", group, at + side, Quaternion.Euler(0f, 20f, 0f), 2.6f);
+            AssetUtil.Spawn(AssetUtil.Nature + "Rock_Medium_2.fbx", group, at + side * 1.4f + Vector3.forward * 1.6f, Quaternion.Euler(0f, 130f, 0f), 2.2f);
+            AssetUtil.Spawn(AssetUtil.Nature + "Rock_Medium_3.fbx", group, at + side * 1.3f - Vector3.forward * 1.6f, Quaternion.Euler(0f, 250f, 0f), 2f);
+        }
+
         private static readonly string[] Trees = { "CommonTree_1.fbx", "CommonTree_2.fbx", "CommonTree_3.fbx", "Pine_1.fbx", "Pine_2.fbx", "Pine_3.fbx" };
         private static readonly string[] Rocks = { "Rock_Medium_1.fbx", "Rock_Medium_2.fbx", "Rock_Medium_3.fbx" };
 
@@ -71,6 +90,8 @@ namespace Game.Editor
             input.caravan = mover;
             input.ambush = AssetDatabase.LoadAssetAtPath<EncounterData>("Assets/_Project/Data/Encounters/TestAmbush.asset");
             input.roads = roadData;
+            input.cave = AssetDatabase.LoadAssetAtPath<CaveData>("Assets/_Project/Data/Caves/GoblinCave.asset");
+            CaveMarker(input.cave);
             LineRenderer line = input.gameObject.AddComponent<LineRenderer>();
             // Unlit: a line renderer has no normals, and a lit shader turns that into NaN pixels that bloom spreads.
             Material routeMat = AssetUtil.ColorMaterial("Assets/_Project/Art/Materials/RouteLine.mat", new Color(1f, 0.82f, 0.25f));

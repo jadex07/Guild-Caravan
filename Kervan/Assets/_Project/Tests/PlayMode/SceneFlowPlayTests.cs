@@ -295,5 +295,98 @@ namespace Game.Tests.PlayMode
             Assert.AreEqual(3, state.Inn.Count);
             Assert.AreEqual(runs, state.Runs.Count);
         }
+
+        /// <summary>Plays the battle to the end with the simple rule: spell when it can, else hit, else guard.</summary>
+        private static IEnumerator AutoPlay(BattleView view)
+        {
+            view.BeginBattle();
+            yield return WaitIdle(view);
+            for (int turn = 0; turn < 60 && view.Battle.Outcome == Outcome.None; turn++)
+            {
+                Battle b = view.Battle;
+                int target = b.TargetOf(b.CurrentIndex);
+                if (b.CanUse(Move.Spell)) view.Act(Move.Spell);
+                else if (target >= 0) view.Act(Move.Attack, target);
+                else view.Act(Move.Defend);
+                yield return WaitIdle(view);
+            }
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator StoneCave_TwoRoomsThenTreasure_TripGoesOn()
+        {
+            // RoadAmbush ends with a new run at the inn.
+            SceneManager.LoadScene(SceneNames.Boot);
+            yield return WaitForScene(SceneNames.Inn);
+            yield return Press();
+            yield return WaitForScene(SceneNames.WorldMap);
+            GameState state = GameState.Instance;
+            Assert.IsFalse(state.CaveCleared);
+
+            var input = Object.FindAnyObjectByType<WorldMapInput>();
+            input.caravan.speed = 200f;
+            Assert.IsTrue(input.TravelTo(WorldMapInput.FindCity("Yesilvadi")));
+            float end = Time.realtimeSinceStartup + 10f;
+            while (!input.AmbushShown && Time.realtimeSinceStartup < end)
+                yield return null;
+            input.Flee();
+            int gold = state.Gold;
+            end = Time.realtimeSinceStartup + 10f;
+            while (!input.CaveShown && Time.realtimeSinceStartup < end)
+                yield return null;
+            Assert.IsTrue(input.CaveShown, "the cave opens three quarters along the Han–Yesilvadi road");
+            yield return Snap("10_cave_entrance");
+            input.EnterCave();
+            yield return WaitForScene(SceneNames.Battle);
+
+            Time.timeScale = 4f;
+            try
+            {
+                var view = Object.FindAnyObjectByType<BattleView>();
+                yield return null;
+                Assert.IsTrue(view.InCave);
+                Assert.AreEqual("Goblin C", view.Battle.Fighters[5].Name, "room one: three goblins");
+                yield return Snap("11_cave_room1");
+                yield return AutoPlay(view);
+                Assert.AreEqual(Outcome.Won, view.Battle.Outcome);
+                Assert.IsTrue(view.MoreRooms);
+                yield return Snap("12_cave_room1_won");
+                view.NextRoom();
+
+                end = Time.realtimeSinceStartup + 20f;
+                BattleView next = null;
+                while ((next == null || next == view) && Time.realtimeSinceStartup < end)
+                {
+                    yield return null;
+                    next = Object.FindAnyObjectByType<BattleView>();
+                }
+                yield return null;
+                Assert.AreEqual(1, state.CaveRoom);
+                Assert.AreEqual("İmp", next.Battle.Fighters[5].Name, "room two: the goblins' guard");
+                yield return AutoPlay(next);
+                Assert.AreEqual(Outcome.Won, next.Battle.Outcome);
+                Assert.IsFalse(next.MoreRooms);
+                yield return Snap("13_cave_treasure");
+                bool crown = false;
+                for (int i = 0; i < state.Bag.Count; i++)
+                    crown |= state.Bag[i].Name == "Kristal Taç";
+                Assert.IsTrue(crown, "the treasure is in the bag");
+                next.Finish();
+            }
+            finally
+            {
+                Time.timeScale = 1f;
+            }
+            yield return WaitForScene(SceneNames.WorldMap);
+            Assert.IsTrue(state.CaveCleared);
+            Assert.IsNull(state.Cave);
+            Assert.AreEqual(gold + 20 + 40, state.Gold);
+            Object.FindAnyObjectByType<CaravanMover>().speed = 200f;
+            end = Time.realtimeSinceStartup + 10f;
+            while (state.CurrentCity != "Yesilvadi" && Time.realtimeSinceStartup < end)
+                yield return null;
+            Assert.AreEqual("Yesilvadi", state.CurrentCity, "the trip goes on after the cave");
+        }
     }
 }

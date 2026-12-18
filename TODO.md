@@ -39,7 +39,7 @@ Update'te çöp yok, veri ScriptableObject'te, testsiz merge yok, her koleksiyon
   - [x] Yol pususu: her yolculuğun yarısında; Kaç → `kayıp = altın × pusu / (pusu + kervan) × %50`, Savaş → savaş, kazanınca yolculuk sürer
   - [x] `ObjectPool<T>` (ArrayStack üstünde) → savaştaki uçan hasar yazıları yeniden kullanılıyor
   - [x] Geçici "Test Savaşı" butonu kalktı
-  - [ ] (İsteğe bağlı) Mağara: oda oda bölüm, her odadan sonra devam / çık
+  - [x] Mağara (`CaveData`): Han–Yeşilvadi yolunun 3/4'ünde Goblin İni; Gir → oda oda savaş (3 goblin, sonra 2 goblin + imp), her odadan sonra Devam / Çık, sonunda hazine (Kristal Taç, Eski Harita); Girme → yola devam. Yolculuk ve bekleyen yol olayları mağaradan dönünce sürer: oda oda bölüm, her odadan sonra devam / çık
 - [x] **Sprint 4 – Formation Editor:** `IEditorCommand`, `FormationEditHistory` (ArrayStack + Command), `UIScreenStack`, Ctrl+Z / Ctrl+Y
   - [x] `ReverseCommand`, `SwapCommand`, `RotateCommand` (geri alma: eski sondakinin arkasından yeniden böl)
   - [x] `FormationEditHistory`: geri al / yinele yığınları, yeni hamle yinelemeyi temizler; diziliş ekranında Ctrl+Z / Ctrl+Y ve butonlar
