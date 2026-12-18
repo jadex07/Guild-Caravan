@@ -242,7 +242,7 @@ namespace Game.Runtime
             return true;
         }
 
-        /// <summary>Formation: Auto-Arrange, toughest in front (hybrid quick sort); undoable like any edit.</summary>
+        /// <summary>Formation: Auto-Arrange, toughest in front (linked-list merge sort); undoable like any edit.</summary>
         public bool AutoArrange()
         {
             if (!edits.Do(new AutoArrangeCommand(Battle)))

@@ -21,6 +21,9 @@ namespace Game.Simulation
 
         public void Reverse() => line.Reverse();
 
+        /// <summary>Stable linked-list merge sort of the chain itself, O(n log n).</summary>
+        public void MergeSort(System.Comparison<int> cmp) => line.MergeSort(cmp);
+
         /// <summary>The fighter at the back of the chain, fallen or not.</summary>
         public int Last => line.Last.Value;
 
