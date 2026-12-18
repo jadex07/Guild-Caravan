@@ -8,7 +8,7 @@ using UnityEngine.TestTools;
 
 namespace Game.Tests.PlayMode
 {
-    /// <summary>Walks the whole Sprint 2 loop: Boot → Inn → map → travel → city → back to the map.</summary>
+    /// <summary>Walks the game loop: Boot → Inn (take a quest) → map → ambush (flee or fight) → city → back to the map.</summary>
     public sealed class SceneFlowPlayTests
     {
         private static SceneNav Nav => Object.FindAnyObjectByType<SceneNav>();
@@ -70,6 +70,22 @@ namespace Game.Tests.PlayMode
             Assert.AreEqual(SceneNames.HomeCity, GameState.Instance.CurrentCity);
             yield return Snap("1_inn");
 
+            Nav.OpenMenu();
+            Nav.OpenControls();
+            Assert.AreEqual(2, Nav.Screens.Count);
+            yield return Snap("1b_menu_controls");
+            Assert.IsTrue(Nav.Back());
+            Assert.AreEqual("MenuScreen", Nav.Screens.Top.name, "Back returns to the menu");
+            Assert.IsTrue(Nav.Back());
+            Assert.IsFalse(Nav.Back());
+
+            InnQueue inn = GameState.Instance.Inn;
+            Assert.AreEqual(3, inn.Count);
+            Nav.TakeQuest();
+            Assert.AreEqual("Kumkale", inn.Active.Destination, "first in line is served first");
+            Assert.AreEqual(2, inn.Count);
+            int gold = GameState.Instance.Gold;
+
             yield return Press();
             yield return WaitForScene(SceneNames.WorldMap);
 
@@ -81,14 +97,56 @@ namespace Game.Tests.PlayMode
             Assert.IsFalse(input.TravelTo(WorldMapInput.FindCity("Tuzla")), "clicks are ignored while travelling");
 
             float end = Time.realtimeSinceStartup + 10f;
+            while (!input.AmbushShown && Time.realtimeSinceStartup < end)
+                yield return null;
+            Assert.IsTrue(input.AmbushShown, "goblins strike halfway");
+            Assert.IsTrue(input.caravan.Paused);
+            yield return Snap("2a_ambush");
+            int loss = Ambush.FleeLoss(EncounterData.Power(input.ambush.enemies), EncounterData.Power(input.ambush.party), gold);
+            Assert.Greater(loss, 0);
+            input.Flee();
+            Assert.AreEqual(gold - loss, GameState.Instance.Gold);
+
+            end = Time.realtimeSinceStartup + 10f;
             while (GameState.Instance.CurrentCity != "Kumkale" && Time.realtimeSinceStartup < end)
                 yield return null;
             Assert.AreEqual("Kumkale", GameState.Instance.CurrentCity);
+            Assert.IsNull(inn.Active, "the quest is handed over on arrival");
+            Assert.AreEqual(gold - loss + 40, GameState.Instance.Gold);
+            Assert.AreEqual(3, inn.Count, "a delivery brings the next quest to the inn");
+            Assert.IsTrue(inn[0].Vip, "the royal envoy that just came goes ahead of the line");
             yield return Snap("2_map_kumkale");
 
             yield return Press();
             yield return WaitForScene(SceneNames.City);
             yield return Snap("3_city");
+
+            GameState state = GameState.Instance;
+            Assert.AreEqual(1, state.Runs.Count, "the delivery is on the leaderboard");
+            var top = new RunRecord[5];
+            state.Runs.Top(top);
+            Assert.AreEqual(40 - loss, top[0].Gold, "what the trip earned: reward minus the flee loss");
+            Nav.OpenMenu();
+            Nav.OpenLeaderboard();
+            yield return Snap("3c_leaderboard");
+            Nav.Back();
+            Nav.Back();
+
+            state.Bag.Add(new Loot("Goblin Hançeri", 12, 2));
+            state.Bag.Add(new Loot("Gümüş Yüzük", 30, 1));
+            state.Bag.Add(new Loot("Demir Külçe", 15, 8));
+            Nav.OpenMarket();
+            Nav.SortMarket(2);
+            Assert.AreEqual("Demir Külçe", state.Bag[0].Name, "heaviest first");
+            yield return Snap("3b_market");
+            int before = state.Gold;
+            Nav.Sell(0);
+            Assert.AreEqual(before + 15, state.Gold);
+            while (state.Bag.Count > 0)
+                Nav.Sell(0);
+            Nav.SortMarket(1); // back to price order for the next test
+            Nav.Back();
+            Assert.AreEqual(0, Nav.Screens.Count);
 
             yield return Press();
             yield return WaitForScene(SceneNames.WorldMap);
@@ -116,7 +174,7 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator TestBattle_RuneThenWin_PaysAndReturnsToMap()
+        public IEnumerator RoadAmbush_FightRuneThenWin_PaysAndFinishesTheTrip()
         {
             SceneManager.LoadScene(SceneNames.Boot);
             yield return WaitForScene(SceneNames.Inn);
@@ -124,7 +182,18 @@ namespace Game.Tests.PlayMode
             yield return WaitForScene(SceneNames.WorldMap);
             int gold = GameState.Instance.Gold;
 
-            Nav.StartTestBattle();
+            var input = Object.FindAnyObjectByType<WorldMapInput>();
+            input.caravan.speed = 200f;
+            Assert.IsTrue(input.TravelTo(WorldMapInput.FindCity("Tuzla")));
+            float end = Time.realtimeSinceStartup + 10f;
+            while (!input.AmbushShown && Time.realtimeSinceStartup < end)
+                yield return null;
+            Assert.IsTrue(input.AmbushShown);
+            Assert.GreaterOrEqual(GameState.Instance.StormRoad, 0, "a storm hit a quarter of the way");
+            StringAssert.Contains("Han", input.RouteAhead, "the storm sent the caravan round by Han");
+            yield return Snap("4c_storm_ambush");
+            GameState.Instance.Formation = new[] { 2, 1, 0 }; // as if the last fight ended reversed
+            input.Fight();
             yield return WaitForScene(SceneNames.Battle);
             Time.timeScale = 4f;
             try
@@ -132,16 +201,22 @@ namespace Game.Tests.PlayMode
                 var view = Object.FindAnyObjectByType<BattleView>();
                 yield return null;
                 Assert.IsTrue(view.Battle.Arranging, "the fight opens with the formation phase");
+                Assert.AreEqual(0, view.Battle.Rank(2), "the saved formation is back: mage leads");
                 view.Pick(0);
                 yield return null;
-                yield return Snap("5a_formation");
-                Assert.IsTrue(view.ReverseLine());
-                Assert.AreEqual(0, view.Battle.Rank(2), "mage leads after R");
+                yield return Snap("5a_formation_saved");
+                Assert.IsTrue(view.AutoArrange());
+                Assert.AreEqual(0, view.Battle.Rank(0), "Auto-Arrange: the guard (most HP) leads");
+                Assert.IsTrue(view.UndoEdit());
+                Assert.AreEqual(0, view.Battle.Rank(2), "Ctrl+Z");
+                Assert.IsTrue(view.RedoEdit());
+                Assert.AreEqual(0, view.Battle.Rank(0), "Ctrl+Y");
+                Assert.IsFalse(view.RedoEdit());
                 yield return new WaitForSeconds(1f);
-                yield return Snap("5b_formation_reversed");
-                Assert.IsTrue(view.ReverseLine());
+                yield return Snap("5b_formation_edited");
                 view.BeginBattle();
                 Assert.IsFalse(view.Battle.Arranging);
+                CollectionAssert.AreEqual(new[] { 0, 1, 2 }, GameState.Instance.Formation, "the formation is kept for the next fight");
                 yield return WaitIdle(view);
                 Assert.IsTrue(view.Battle.IsPlayerTurn);
                 yield return Snap("5_battle_start");
@@ -183,6 +258,10 @@ namespace Game.Tests.PlayMode
                 Assert.AreEqual(Outcome.Won, view.Battle.Outcome);
                 yield return null;
                 yield return Snap("8_battle_won");
+                Assert.LessOrEqual(view.PopupsCreated, 3, "damage numbers are reused, not created per hit");
+                Bag bag = GameState.Instance.Bag;
+                Assert.AreEqual(3, bag.Count, "four drops, the iron ingot did not fit");
+                Assert.AreEqual(6, bag.Weight);
                 view.Finish();
             }
             finally
@@ -191,6 +270,14 @@ namespace Game.Tests.PlayMode
             }
             yield return WaitForScene(SceneNames.WorldMap);
             Assert.AreEqual(gold + 30, GameState.Instance.Gold);
+            var mover = Object.FindAnyObjectByType<CaravanMover>();
+            mover.speed = 200f;
+            float arrive = Time.realtimeSinceStartup + 10f;
+            while (GameState.Instance.CurrentCity != "Tuzla" && Time.realtimeSinceStartup < arrive)
+                yield return null;
+            Assert.AreEqual("Tuzla", GameState.Instance.CurrentCity, "the trip goes on after the fight");
+            Assert.IsNull(GameState.Instance.TripTo);
+            Assert.AreEqual(-1, GameState.Instance.StormRoad, "the storm is over once the trip ends");
         }
     }
 }

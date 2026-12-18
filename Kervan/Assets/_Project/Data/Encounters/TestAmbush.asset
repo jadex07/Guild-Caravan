@@ -21,3 +21,8 @@ MonoBehaviour:
   - {fileID: 11400000, guid: b4b9f646d6a43ce4e892a7f2a17a3b7e, type: 2}
   - {fileID: 11400000, guid: ef776d4d7736a5d4faad7ca619461b19, type: 2}
   reward: 30
+  loot:
+  - {fileID: 11400000, guid: 94f04a1769143c94bb7ee3770d368504, type: 2}
+  - {fileID: 11400000, guid: a7c790ab77509844b882ee125fbde50b, type: 2}
+  - {fileID: 11400000, guid: a3ecb5d76fc075649bc38b3b102bad7f, type: 2}
+  - {fileID: 11400000, guid: cdbb61b2e2de86848840d3a8eac942b6, type: 2}

@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using Game.Collections;
 using Game.Simulation;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -13,8 +14,9 @@ namespace Game.Runtime
     /// Plays a <see cref="Battle"/> on the fighters placed in the scene: click an enemy to attack or a neighbouring
     /// ally to swap places, buttons for the special move and the Time Rune, floating health bars, and the result
     /// screen. Fighters slide to their rank's spot; the fallen leave the line so it closes up. The fight opens with
-    /// the formation phase: pick an ally, split-and-join behind it (Q), reverse the caravan (R) or swap two allies. The HUD text is rebuilt only
-    /// when something changed, so idle frames allocate nothing.
+    /// the formation phase: pick an ally, split-and-join behind it (Q), reverse the caravan (R) or swap two allies; every edit is a command
+    /// that Ctrl+Z / Ctrl+Y undo and redo, and the formation is kept for the next fight. The HUD text is rebuilt only
+    /// when something changed, so idle frames allocate nothing. Floating damage numbers come from an <see cref="ObjectPool{T}"/>.
     /// </summary>
     public sealed class BattleView : MonoBehaviour
     {
@@ -31,6 +33,9 @@ namespace Game.Runtime
         private Button special, rune, result;
         private GameObject arrangeButtons;
         private int selected = -1;
+        private readonly FormationEditHistory edits = new FormationEditHistory();
+        private Button undoEdit, redoEdit;
+        private string lootNote;
         private Text specialText, runeText, resultText;
         private GameObject resultPanel;
         private readonly List<Transform> bars = new List<Transform>();
@@ -42,6 +47,15 @@ namespace Game.Runtime
         private const float SlideSpeed = 3f;
         private Camera cam;
         private bool dirty = true;
+
+        // Floating "-6" numbers: reused through the pool instead of created and destroyed per hit.
+        private const float PopupLife = 1f;
+        private ObjectPool<Text> popupPool;
+        private RectTransform hudRoot;
+        private Canvas hudCanvas;
+        private readonly Text[] popups = new Text[12];
+        private readonly Vector3[] popupAt = new Vector3[12];
+        private readonly float[] popupAge = new float[12];
 
         private void Start()
         {
@@ -63,8 +77,45 @@ namespace Game.Runtime
                 barHeights[i] = b.max.y + 0.35f;
                 MakeBar(i);
             }
+            // The caravan keeps the formation it last fought in.
+            if (Battle.LoadPartyOrder(GameState.Instance.Formation))
+            {
+                Place();
+                for (int i = 0; i < fighters.Length; i++)
+                    fighters[i].transform.position = goals[i];
+            }
             MakeHud();
+            popupPool = new ObjectPool<Text>(MakePopup, popups.Length);
         }
+
+        private Text MakePopup()
+        {
+            Text t = SceneNav.Label(hudRoot, font, 44, TextAnchor.MiddleCenter);
+            var rt = (RectTransform)t.transform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(200f, 60f);
+            t.gameObject.AddComponent<Outline>().effectColor = Color.black;
+            return t;
+        }
+
+        private void Popup(int target, int damage)
+        {
+            for (int i = 0; i < popups.Length; i++)
+            {
+                if (popups[i] != null)
+                    continue;
+                Text t = popupPool.Get();
+                t.text = "-" + damage;
+                t.gameObject.SetActive(true);
+                popups[i] = t;
+                popupAt[i] = new Vector3(fighters[target].transform.position.x, barHeights[target] + 0.3f, fighters[target].transform.position.z);
+                popupAge[i] = 0f;
+                return;
+            }
+        }
+
+        /// <summary>Damage numbers made so far; stays small because they are reused. For tests.</summary>
+        public int PopupsCreated => popupPool.Created;
 
         private void Update()
         {
@@ -78,6 +129,8 @@ namespace Game.Runtime
                 Keyboard keys = Keyboard.current;
                 if (keys != null && keys.qKey.wasPressedThisFrame) RotateLine();
                 if (keys != null && keys.rKey.wasPressedThisFrame) ReverseLine();
+                if (keys != null && keys.ctrlKey.isPressed && keys.zKey.wasPressedThisFrame) UndoEdit();
+                if (keys != null && keys.ctrlKey.isPressed && keys.yKey.wasPressedThisFrame) RedoEdit();
                 int picked = Clicked();
                 if (picked >= 0 && Battle.Fighters[picked].Side == Side.Party)
                     Pick(picked);
@@ -110,7 +163,7 @@ namespace Game.Runtime
         {
             if (selected < 0 || selected == ally)
                 selected = selected == ally ? -1 : ally;
-            else if (Battle.SwapParty(selected, ally))
+            else if (edits.Do(new SwapCommand(Battle, selected, ally)))
             {
                 selected = -1;
                 Place();
@@ -121,7 +174,7 @@ namespace Game.Runtime
         /// <summary>Formation, Q: split behind the selected ally and bring the tail to the front.</summary>
         public bool RotateLine()
         {
-            if (selected < 0 || !Battle.RotatePartyAfter(selected))
+            if (selected < 0 || !edits.Do(new RotateCommand(Battle, selected)))
                 return false;
             Place();
             dirty = true;
@@ -131,7 +184,55 @@ namespace Game.Runtime
         /// <summary>Formation, R.</summary>
         public bool ReverseLine()
         {
-            if (!Battle.ReverseParty())
+            if (!edits.Do(new ReverseCommand(Battle)))
+                return false;
+            Place();
+            dirty = true;
+            return true;
+        }
+
+        /// <summary>Formation: Auto-Arrange, toughest in front (hybrid quick sort); undoable like any edit.</summary>
+        public bool AutoArrange()
+        {
+            if (!edits.Do(new AutoArrangeCommand(Battle)))
+                return false;
+            selected = -1;
+            Place();
+            dirty = true;
+            return true;
+        }
+
+        /// <summary>A won fight's loot goes into the bag; greedy Auto-Load leaves behind what no longer fits.</summary>
+        private void TakeLoot()
+        {
+            Bag bag = GameState.Instance.Bag;
+            string got = "";
+            foreach (LootData l in encounter.loot)
+            {
+                bag.Add(l.ToLoot());
+                got += (got.Length > 0 ? ", " : "") + l.displayName;
+            }
+            Loot[] left = bag.AutoLoad();
+            string dropped = "";
+            foreach (Loot l in left)
+                dropped += (dropped.Length > 0 ? ", " : "") + l.Name;
+            lootNote = got.Length == 0 ? "" : "Ganimet: " + got + (left.Length > 0 ? "\nYüke sığmadı, bırakıldı: " + dropped : "");
+        }
+
+        /// <summary>Formation, Ctrl+Z: takes back the last edit.</summary>
+        public bool UndoEdit()
+        {
+            if (!Battle.Arranging || !edits.Undo())
+                return false;
+            Place();
+            dirty = true;
+            return true;
+        }
+
+        /// <summary>Formation, Ctrl+Y: puts back the last undone edit.</summary>
+        public bool RedoEdit()
+        {
+            if (!Battle.Arranging || !edits.Redo())
                 return false;
             Place();
             dirty = true;
@@ -144,6 +245,11 @@ namespace Game.Runtime
             if (!Battle.Arranging)
                 return;
             selected = -1;
+            edits.Clear();
+            GameState state = GameState.Instance;
+            if (state.Formation == null || state.Formation.Length != Battle.PartyCount)
+                state.Formation = new int[Battle.PartyCount];
+            Battle.CopyPartyOrder(state.Formation);
             StartCoroutine(PlayEvents(Battle.RunEnemies()));
         }
 
@@ -155,6 +261,25 @@ namespace Game.Runtime
             Quaternion face = cam.transform.rotation;
             for (int i = 0; i < bars.Count; i++)
                 bars[i].SetPositionAndRotation(fighters[i].transform.position + Vector3.up * (barHeights[i] - fighters[i].transform.position.y), face);
+            for (int i = 0; i < popups.Length; i++)
+            {
+                Text t = popups[i];
+                if (t == null)
+                    continue;
+                popupAge[i] += Time.deltaTime;
+                if (popupAge[i] >= PopupLife)
+                {
+                    t.gameObject.SetActive(false);
+                    popupPool.Release(t);
+                    popups[i] = null;
+                    continue;
+                }
+                Vector3 screen = cam.WorldToScreenPoint(popupAt[i] + Vector3.up * popupAge[i] * 0.8f);
+                Camera uiCam = hudCanvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : hudCanvas.worldCamera;
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(hudRoot, screen, uiCam, out Vector2 local);
+                ((RectTransform)t.transform).anchoredPosition = local;
+                t.color = new Color(1f, 0.35f, 0.25f, 1f - popupAge[i] / PopupLife);
+            }
         }
 
         /// <summary>Plays a player move if it is allowed now. Public so tests can drive the battle.</summary>
@@ -198,6 +323,7 @@ namespace Game.Runtime
             else
             {
                 state.CurrentCity = SceneNames.HomeCity;
+                state.TripTo = null; // the trip is lost with the fight
                 SceneManager.LoadScene(SceneNames.Inn);
             }
         }
@@ -252,6 +378,7 @@ namespace Game.Runtime
                 foreach (Hit h in e.Hits)
                 {
                     shownHp[h.Target] = Mathf.Max(0, shownHp[h.Target] - h.Damage);
+                    Popup(h.Target, h.Damage);
                     fighters[h.Target].SetTrigger(h.Killed ? "Die" : "Hit");
                 }
                 dirty = true;
@@ -270,6 +397,8 @@ namespace Game.Runtime
                 Place();
                 yield return new WaitForSeconds(0.6f);
             }
+            if (Battle.Outcome == Outcome.Won && lootNote == null)
+                TakeLoot();
             if (Battle.Outcome != Outcome.None)
                 yield return new WaitForSeconds(1.5f); // let the last fall finish before the result shows
             Busy = false;
@@ -292,9 +421,11 @@ namespace Game.Runtime
 
             bool arranging = Battle.Arranging;
             arrangeButtons.SetActive(arranging);
+            undoEdit.interactable = edits.CanUndo;
+            redoEdit.interactable = edits.CanRedo;
             if (arranging)
                 status.text = selected < 0
-                    ? "Diziliş — bir dosta tıkla (R: ters çevir)"
+                    ? "Diziliş — bir dosta tıkla (R: ters çevir · Ctrl+Z / Ctrl+Y: geri al / yinele)"
                     : "Seçili: " + Battle.Fighters[selected].Name + " — Q: arkasından böl, öne al · başka dosta tıkla: yer değiştir";
 
             bool mine = idle && !arranging && Battle.IsPlayerTurn;
@@ -318,7 +449,7 @@ namespace Game.Runtime
             status.transform.parent.gameObject.SetActive(!over);
             if (over)
             {
-                resultText.text = outcome == Outcome.Won ? "Zafer!  +" + Battle.Reward + " altın"
+                resultText.text = outcome == Outcome.Won ? "Zafer!  +" + Battle.Reward + " altın\n<size=22>" + lootNote + "</size>"
                     : Battle.CanUndo ? "Yenilgi... Zaman Rünü ile geri sarabilirsin." : "Yenilgi... Kervan hana döner.";
                 result.GetComponentInChildren<Text>().text = outcome == Outcome.Won ? "Haritaya Dön" : "Hana Dön";
             }
@@ -333,6 +464,8 @@ namespace Game.Runtime
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1600f, 900f);
             Transform root = canvasGo.transform;
+            hudRoot = (RectTransform)root;
+            hudCanvas = canvasGo.GetComponent<Canvas>();
 
             status = SceneNav.Label(SceneNav.Panel(root, "Status", new Vector2(0.5f, 1f), new Vector2(-520f, -80f), new Vector2(1040f, 48f)).transform, font, 24, TextAnchor.MiddleCenter);
 
@@ -352,8 +485,14 @@ namespace Game.Runtime
             Button begin = MakeButton(art, new Vector2(195f, 32f), new Vector2(330f, 64f), BeginBattle, out Text b);
             b.text = "Savaşa Başla";
             begin.GetComponent<Image>().color = new Color(0.45f, 0.2f, 0.12f, 0.95f);
+            MakeButton(art, new Vector2(-525f, 108f), new Vector2(330f, 56f), () => AutoArrange(), out Text a);
+            a.text = "Otomatik Diz";
+            undoEdit = MakeButton(art, new Vector2(-165f, 108f), new Vector2(330f, 56f), () => UndoEdit(), out Text u);
+            u.text = "Geri Al (Ctrl+Z)";
+            redoEdit = MakeButton(art, new Vector2(195f, 108f), new Vector2(330f, 56f), () => RedoEdit(), out Text y);
+            y.text = "Yinele (Ctrl+Y)";
 
-            Image panel = SceneNav.Panel(root, "Result", new Vector2(0.5f, 0.5f), new Vector2(-300f, -110f), new Vector2(600f, 220f));
+            Image panel = SceneNav.Panel(root, "Result", new Vector2(0.5f, 0.5f), new Vector2(-390f, 0f), new Vector2(780f, 260f));
             resultPanel = panel.gameObject;
             resultText = SceneNav.Label(panel.transform, font, 40, TextAnchor.UpperCenter);
             ((RectTransform)resultText.transform).offsetMax = new Vector2(0f, -30f);

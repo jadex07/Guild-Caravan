@@ -10,6 +10,9 @@ namespace Game.Runtime
 
         public bool IsMoving { get; private set; }
 
+        /// <summary>Holds the caravan on the road (an ambush) without ending the trip.</summary>
+        public bool Paused;
+
         /// <summary>Starts a trip; ignored (returns false) while already on the road.</summary>
         public bool Go(Vector3 destination)
         {
@@ -33,7 +36,7 @@ namespace Game.Runtime
 
         private void Update()
         {
-            if (!IsMoving)
+            if (!IsMoving || Paused)
                 return;
 
             transform.position = Vector3.MoveTowards(transform.position, target, speed * Time.deltaTime);

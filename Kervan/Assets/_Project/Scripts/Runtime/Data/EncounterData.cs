@@ -10,11 +10,22 @@ namespace Game.Runtime
         public UnitData[] party;
         public UnitData[] enemies;
         public int reward = 30;
+        /// <summary>Dropped when the fight is won.</summary>
+        public LootData[] loot;
 
         /// <summary>Every unit in battle order: party first, then enemies.</summary>
         public UnitData Unit(int i) => i < party.Length ? party[i] : enemies[i - party.Length];
 
         public int Count => party.Length + enemies.Length;
+
+        /// <summary>A side's strength for the flee rule: the sum of its units' power.</summary>
+        public static int Power(UnitData[] side)
+        {
+            int sum = 0;
+            foreach (UnitData u in side)
+                sum += u.power;
+            return sum;
+        }
 
         /// <summary>Builds the fighters; repeated enemy types get A, B, … so the log can tell them apart.</summary>
         public Battle ToBattle()

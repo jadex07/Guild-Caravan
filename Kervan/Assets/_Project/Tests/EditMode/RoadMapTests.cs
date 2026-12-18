@@ -1,0 +1,101 @@
+using Game.Simulation;
+using NUnit.Framework;
+
+namespace Game.Tests.EditMode
+{
+    public sealed class RoadMapTests
+    {
+        private const int Han = 0, Kumkale = 1, Demirgecit = 2, Yesilvadi = 3, Tuzla = 4;
+
+        /// <summary>The game's map: no road between Han and Tuzla.</summary>
+        private static RoadMap GameMap()
+        {
+            var map = new RoadMap(new[] { "Han", "Kumkale", "Demirgecit", "Yesilvadi", "Tuzla" });
+            map.AddRoad(Han, Kumkale, 37f);
+            map.AddRoad(Han, Demirgecit, 33f);
+            map.AddRoad(Han, Yesilvadi, 35f);
+            map.AddRoad(Kumkale, Yesilvadi, 48f);
+            map.AddRoad(Yesilvadi, Tuzla, 56f);
+            map.AddRoad(Demirgecit, Tuzla, 42f);
+            return map;
+        }
+
+        private static int[] Route(int[] path, int n)
+        {
+            var r = new int[n];
+            System.Array.Copy(path, r, n);
+            return r;
+        }
+
+        [Test]
+        public void Dijkstra_FindsTheShortestRoute()
+        {
+            RoadMap map = GameMap();
+            var path = new int[5];
+            int n = map.Dijkstra(Han, Tuzla, path, out float cost);
+            CollectionAssert.AreEqual(new[] { Han, Demirgecit, Tuzla }, Route(path, n));
+            Assert.AreEqual(75f, cost, 1e-4f);
+        }
+
+        [Test]
+        public void Bfs_FindsTheFewestRoads_EvenWhenLonger()
+        {
+            // A long direct road and a short way round: BFS takes the direct one, Dijkstra the short one.
+            var map = new RoadMap(new[] { "A", "B", "C" });
+            map.AddRoad(0, 2, 100f);
+            map.AddRoad(0, 1, 10f);
+            map.AddRoad(1, 2, 10f);
+            var path = new int[3];
+
+            int n = map.Bfs(0, 2, path);
+            CollectionAssert.AreEqual(new[] { 0, 2 }, Route(path, n));
+            n = map.Dijkstra(0, 2, path, out float cost);
+            CollectionAssert.AreEqual(new[] { 0, 1, 2 }, Route(path, n));
+            Assert.AreEqual(20f, cost, 1e-4f);
+        }
+
+        [Test]
+        public void Storm_MakesDijkstraGoAround()
+        {
+            RoadMap map = GameMap();
+            map.SetWeather(map.RoadBetween(Demirgecit, Tuzla), 4f);
+            var path = new int[5];
+            int n = map.Dijkstra(Demirgecit, Tuzla, path, out float cost);
+            CollectionAssert.AreEqual(new[] { Demirgecit, Han, Yesilvadi, Tuzla }, Route(path, n));
+            Assert.AreEqual(124f, cost, 1e-4f);
+
+            map.ClearWeather();
+            n = map.Dijkstra(Demirgecit, Tuzla, path, out _);
+            CollectionAssert.AreEqual(new[] { Demirgecit, Tuzla }, Route(path, n));
+        }
+
+        [Test]
+        public void SameCityOrUnreachable()
+        {
+            var map = new RoadMap(new[] { "A", "B", "C" });
+            map.AddRoad(0, 1, 5f);
+            var path = new int[3];
+            Assert.AreEqual(1, map.Dijkstra(0, 0, path, out float zero));
+            Assert.AreEqual(0f, zero);
+            Assert.AreEqual(0, map.Dijkstra(0, 2, path, out _), "no road to C");
+            Assert.AreEqual(0, map.Bfs(0, 2, path));
+            Assert.AreEqual(-1, map.RoadBetween(0, 2));
+        }
+
+        [Test]
+        public void Scheduler_GivesEventsInDistanceOrderWhenDue()
+        {
+            var s = new EventScheduler();
+            s.Schedule(RoadEvent.Ambush, 40f);
+            s.Schedule(RoadEvent.Storm, 20f);
+
+            Assert.IsFalse(s.Due(10f, out _));
+            Assert.IsTrue(s.Due(25f, out RoadEvent e));
+            Assert.AreEqual(RoadEvent.Storm, e);
+            Assert.IsFalse(s.Due(25f, out _));
+            Assert.IsTrue(s.Due(100f, out e));
+            Assert.AreEqual(RoadEvent.Ambush, e);
+            Assert.AreEqual(0, s.Count);
+        }
+    }
+}

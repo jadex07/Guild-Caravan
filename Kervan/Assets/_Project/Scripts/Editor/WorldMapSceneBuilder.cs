@@ -19,6 +19,17 @@ namespace Game.Editor
             ("Tuzla", new Vector3(32f, 0f, 24f), 3)
         };
 
+        /// <summary>The road network: no road between Han and Tuzla, so Tuzla has two ways in.</summary>
+        private static readonly (string a, string b)[] Roads =
+        {
+            (SceneNames.HomeCity, "Kumkale"),
+            (SceneNames.HomeCity, "Demirgecit"),
+            (SceneNames.HomeCity, "Yesilvadi"),
+            ("Kumkale", "Yesilvadi"),
+            ("Yesilvadi", "Tuzla"),
+            ("Demirgecit", "Tuzla")
+        };
+
         private static readonly string[] Trees = { "CommonTree_1.fbx", "CommonTree_2.fbx", "CommonTree_3.fbx", "Pine_1.fbx", "Pine_2.fbx", "Pine_3.fbx" };
         private static readonly string[] Rocks = { "Rock_Medium_1.fbx", "Rock_Medium_2.fbx", "Rock_Medium_3.fbx" };
 
@@ -40,6 +51,7 @@ namespace Game.Editor
                 BuildCity(cityGroup, Cities[i].name, Cities[i].pos, Cities[i].houses, housePaths, i);
 
             Scatter(AssetUtil.Group("Nature"));
+            RoadData roadData = BuildRoads(AssetUtil.Group("Roads"));
 
             var caravanGo = new GameObject("Caravan");
             caravanGo.transform.position = Cities[0].pos;
@@ -57,8 +69,57 @@ namespace Game.Editor
             WorldMapInput input = new GameObject("WorldMap").AddComponent<WorldMapInput>();
             input.cam = cam;
             input.caravan = mover;
+            input.ambush = AssetDatabase.LoadAssetAtPath<EncounterData>("Assets/_Project/Data/Encounters/TestAmbush.asset");
+            input.roads = roadData;
+            LineRenderer line = input.gameObject.AddComponent<LineRenderer>();
+            // Unlit: a line renderer has no normals, and a lit shader turns that into NaN pixels that bloom spreads.
+            Material routeMat = AssetUtil.ColorMaterial("Assets/_Project/Art/Materials/RouteLine.mat", new Color(1f, 0.82f, 0.25f));
+            routeMat.shader = Shader.Find("Universal Render Pipeline/Unlit");
+            routeMat.SetColor("_BaseColor", new Color(1f, 0.82f, 0.25f));
+            line.sharedMaterial = routeMat;
+            line.widthMultiplier = 0.9f;
+            line.positionCount = 0;
+            line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            input.routeLine = line;
 
             EditorSceneManager.SaveScene(scene, ScenePath);
+        }
+
+        /// <summary>Saves the road asset and lays a dirt strip along each road.</summary>
+        private static RoadData BuildRoads(Transform parent)
+        {
+            const string path = "Assets/_Project/Data/Map/Roads.asset";
+            AssetUtil.EnsureFolder("Assets/_Project/Data/Map");
+            var data = AssetDatabase.LoadAssetAtPath<RoadData>(path);
+            if (data == null)
+            {
+                data = ScriptableObject.CreateInstance<RoadData>();
+                AssetDatabase.CreateAsset(data, path);
+            }
+            data.roads = new RoadData.Road[Roads.Length];
+            Material dirt = AssetUtil.ColorMaterial("Assets/_Project/Art/Materials/MapRoad.mat", new Color(0.55f, 0.45f, 0.3f));
+            for (int i = 0; i < Roads.Length; i++)
+            {
+                data.roads[i] = new RoadData.Road { a = Roads[i].a, b = Roads[i].b };
+                Vector3 a = CityPos(Roads[i].a), b = CityPos(Roads[i].b);
+                GameObject strip = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                strip.name = "Road_" + Roads[i].a + "_" + Roads[i].b;
+                Object.DestroyImmediate(strip.GetComponent<Collider>());
+                strip.transform.SetParent(parent, false);
+                strip.transform.SetPositionAndRotation((a + b) * 0.5f + Vector3.up * 0.02f, Quaternion.LookRotation(b - a));
+                strip.transform.localScale = new Vector3(2.2f, 0.04f, Vector3.Distance(a, b));
+                strip.GetComponent<Renderer>().sharedMaterial = dirt;
+            }
+            EditorUtility.SetDirty(data);
+            return data;
+        }
+
+        private static Vector3 CityPos(string name)
+        {
+            foreach (var c in Cities)
+                if (c.name == name)
+                    return c.pos;
+            throw new System.ArgumentException(name);
         }
 
         private static void BuildCity(Transform parent, string name, Vector3 pos, int houses, string[] housePaths, int seed)

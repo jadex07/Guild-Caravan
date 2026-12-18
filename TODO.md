@@ -31,17 +31,36 @@ Update'te çöp yok, veri ScriptableObject'te, testsiz merge yok, her koleksiyon
   - [x] `DoublyLinkedList<T>` + testler + Big-O notu
   - [x] Savaşta diziliş: her taraf bir `CaravanChain`; yakın dövüş sadece ön saftan ön safa, menzilli karşısındakine (yoksa en sondakine); **Yer Değiştir** hamlesi (yanındaki dostla); ölen sıradan çıkar, sıra öne kayar; Zaman Rünü dizilişi de geri sarar
   - [x] Savaş öncesi diziliş aşaması: dosta tıkla seç, Q böl-birleştir (`SplitAfter` + `Concat`), R ters çevir (`Reverse`), iki dosta tıkla yer değiştir, Savaşa Başla
-  - [ ] (İsteğe bağlı) Dizilişi `GameState`'te tutup sonraki savaşlara taşımak
-- [ ] **Sprint 3 – Inn & Encounters:** `InnQueue` (RingQueue), `ObjectPool`, sol üst görev tablosu, yol olayları (pusu: kaç/savaş, mağara)
+  - [x] Diziliş `GameState`'te tutuluyor, sonraki savaş o dizilişle açılıyor (Sprint 4)
+- [x] **Sprint 3 – Inn & Encounters:** `InnQueue` (RingQueue), `ObjectPool`, sol üst görev tablosu, yol olayları (pusu: kaç/savaş)
   - [x] Temel sıra tabanlı savaş: `TurnQueue` (RingQueue + insertion sort), `Game.Simulation`, `UnitData`/`EncounterData` asset'leri
-  - [ ] Haritadaki geçici "Test Savaşı" butonu pusular gelince kalkacak
-- [ ] **Sprint 4 – Formation Editor:** `IEditorCommand`, `FormationEditHistory` (ArrayStack + Command), `UIScreenStack`, Ctrl+Z / Ctrl+Y
-- [ ] **Sprint 5 – Guild Market:** 4+ sıralama (insertion, merge, hybrid quick, linked-list merge, greedy, heap partial sort) → `GuildMarketBoard`, Auto-Arrange, Auto-Load, liderlik tablosu
-- [ ] **Sprint 6 – Vertical Slice:**
+  - [x] `InnQueue`: handa sıradaki görevi al (`Dequeue`), hedef şehre varınca altın; her teslimde hana yeni görev gelir
+  - [x] Sol üst görev tablosu (handa sıra + "Görevi Al", her yerde taşınan görev)
+  - [x] Yol pususu: her yolculuğun yarısında; Kaç → `kayıp = altın × pusu / (pusu + kervan) × %50`, Savaş → savaş, kazanınca yolculuk sürer
+  - [x] `ObjectPool<T>` (ArrayStack üstünde) → savaştaki uçan hasar yazıları yeniden kullanılıyor
+  - [x] Geçici "Test Savaşı" butonu kalktı
+  - [ ] (İsteğe bağlı) Mağara: oda oda bölüm, her odadan sonra devam / çık
+- [x] **Sprint 4 – Formation Editor:** `IEditorCommand`, `FormationEditHistory` (ArrayStack + Command), `UIScreenStack`, Ctrl+Z / Ctrl+Y
+  - [x] `ReverseCommand`, `SwapCommand`, `RotateCommand` (geri alma: eski sondakinin arkasından yeniden böl)
+  - [x] `FormationEditHistory`: geri al / yinele yığınları, yeni hamle yinelemeyi temizler; diziliş ekranında Ctrl+Z / Ctrl+Y ve butonlar
+  - [x] `UIScreenStack`: Menü (Esc) → Kontroller; Esc / Geri bir önceki ekrana döner
+- [x] **Sprint 5 – Guild Market:** 4+ sıralama (insertion, merge, hybrid quick, linked-list merge, greedy, heap partial sort) → `GuildMarketBoard`, Auto-Arrange, Auto-Load, liderlik tablosu
+  - [x] `Sorts` (Game.Collections): `InsertSorted`, `MergeSort` (kararlı), `HybridQuickSort` (median-of-three + insertion < 8), `TopK` (heap partial sort) + testler + Big-O
+  - [x] `LootData` asset'leri; pusu zaferi 4 ganimet düşürür; `Bag` çanta: ekleme insertion, sütun sıralama merge
+  - [x] Greedy Auto-Load (altın/ağırlık oranı, kapasite 12); sığmayan bırakılır, sonuç ekranında yazar
+  - [x] Lonca Pazarı (şehirde Tab): sütun başlığına tıkla sırala (tekrar tıkla ters), Sat
+  - [x] Auto-Arrange (hybrid quick, en çok canlı öne) — diziliş ekranında "Otomatik Diz", Ctrl+Z ile geri alınır
+  - [x] Liderlik tablosu (Menü): en kazançlı 5 yolculuk, `TopK` ile
+  - [ ] (İsteğe bağlı) Linked-list merge sort
+- [x] **Sprint 6 – Vertical Slice:**
   - [x] `RingBufferDeque` + `TimeRune` (son 10 hamle, zero-GC, 3 hak, yenilgiyi de geri sarar)
-  - [ ] `MinHeap<TItem, TPriority>` → `EventScheduler` (VIP elçiler, zamanı gelen olaylar)
-  - [ ] BFS + Dijkstra → `RoutePlanner` (fırtınalı yolları dolaşan rota)
-  - [ ] Oynanabilir demo
+  - [x] `MinHeap<TItem, TPriority>` (eşit öncelikte ilk gelen önce) + testler + Big-O
+  - [x] `EventScheduler` (MinHeap, mesafeye göre): yolun 1/4'ünde fırtına (çok yollu rotada), yarısında pusu
+  - [x] VIP Kraliyet Elçisi: `InnQueue` içinde MinHeap ile sıranın önüne geçer (görev tablosunda [VIP])
+  - [x] `RoadMap`: 6 yol (`RoadData` asset), BFS en az yol, Dijkstra (MinHeap) en kısa yol; haritada toprak yollar ve sarı rota çizgisi
+  - [x] Fırtına önümüzdeki yolu 4 kat zorlaştırır, Dijkstra rotayı yeniden hesaplar; savaştan sonra rota kaldığı yerden sürer
+  - [x] Oynanabilir demo: han → görev → rota → fırtına/pusu → savaş/kaç → teslim → pazar → liderlik
+  - [ ] (İsteğe bağlı) Kazanma/kaybetme koşulları (Lider Şövalye, yük birimleri, Kanlı Ay süresi), mağara
 - [ ] **Ek (README dışı, sonra):** `CityData` (seed) + `CityBuilder`, kaydet/yükle, ana menü, build
 
 ## Bilinen küçük işler
