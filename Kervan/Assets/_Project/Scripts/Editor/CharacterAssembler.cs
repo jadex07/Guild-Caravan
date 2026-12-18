@@ -18,6 +18,7 @@ namespace Game.Editor
         private struct Spec
         {
             public string name, body, outfit, hair, beard, outfitTex, rightHand, leftHand;
+            public Vector3? rightEuler;
         }
 
         private static readonly Spec[] Units =
@@ -26,7 +27,7 @@ namespace Game.Editor
             new Spec { name = "Archer", body = "Female", outfit = "Female_Ranger" },
             new Spec { name = "Mage", body = "Female", outfit = "Female_Peasant", hair = "Hair_Buns", outfitTex = "T_Peasant_2_BaseColor" },
             new Spec { name = "Merchant", body = "Male", outfit = "Male_Peasant", hair = "Hair_SimpleParted", beard = "Hair_Beard" },
-            new Spec { name = "Bandit", body = "Male", outfit = "Male_Ranger", outfitTex = "T_Ranger_3_BaseColor", rightHand = "Props/Models/Axe_Bronze" },
+            new Spec { name = "Bandit", body = "Male", outfit = "Male_Ranger", outfitTex = "T_Ranger_3_BaseColor", rightHand = "Props/Models/Axe_Bronze", rightEuler = new Vector3(180f, 0f, -90f) },
         };
 
         [MenuItem("Kervan/Karakterleri Olustur")]
@@ -100,8 +101,8 @@ namespace Game.Editor
             Graft(root, Q + "Outfits/Outfits/" + s.outfit + ".fbx", outfitMat);
             if (s.hair != null) Graft(root, Q + "Characters/Hair/" + s.hair + ".fbx", null);
             if (s.beard != null) Graft(root, Q + "Characters/Hair/" + s.beard + ".fbx", null);
-            if (s.rightHand != null) Attach(root, "hand_r", s.rightHand, new Vector3(0f, 0f, 90f));
-            if (s.leftHand != null) Attach(root, "hand_l", s.leftHand, new Vector3(0f, 90f, 0f));
+            if (s.rightHand != null) Attach(root, "hand_r", s.rightHand, s.rightEuler ?? new Vector3(0f, 0f, 90f));
+            if (s.leftHand != null) Attach(root, "hand_l", s.leftHand, new Vector3(180f, 90f, 0f));
 
             Finish(root, controller);
         }

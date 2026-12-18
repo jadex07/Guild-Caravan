@@ -32,6 +32,6 @@
 - [ ] **Sprint 8** – Kaydet/yükle (JSON), ana menü, build
 
 ## Bilinen küçük işler
-- Bandit'in baltası görünmüyor (el kemiğine bağlama açısı/ölçeği).
+- [x] Haydut baltasi: sap ucundan tutuluyor (180,0,-90), artik gorunuyor
 - Haritada kervan arabası tepeden küçük görünüyor; gerekirse ikon/işaret eklenecek.
 - Kullanılmayan `Assets/Scenes/SampleScene.unity`, `Ground.mat`, `Dirt.mat` silinebilir (onay gerekli).
