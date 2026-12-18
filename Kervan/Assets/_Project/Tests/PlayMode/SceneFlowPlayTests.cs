@@ -40,6 +40,9 @@ namespace Game.Tests.PlayMode
 
             var rt = new RenderTexture(1600, 900, 24);
             cam.targetTexture = rt;
+            // Warm-up render: the first render at this size gets freshly sized URP buffers (SSAO, depth) that can still
+            // hold garbage, which now and then blacked out the map shot. The second render is the one saved.
+            cam.Render();
             cam.Render();
             RenderTexture.active = rt;
             var tex = new Texture2D(1600, 900, TextureFormat.RGB24, false);
