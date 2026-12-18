@@ -1,0 +1,122 @@
+using Game.Runtime;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Game.Editor
+{
+    public static class WorldMapSceneBuilder
+    {
+        public const string ScenePath = "Assets/_Project/Scenes/WorldMap.unity";
+
+        private static readonly (string name, Vector3 pos, int houses)[] Cities =
+        {
+            (SceneNames.HomeCity, new Vector3(0f, 0f, 0f), 2),
+            ("Kumkale", new Vector3(-30f, 0f, -22f), 3),
+            ("Demirgecit", new Vector3(28f, 0f, -18f), 3),
+            ("Yesilvadi", new Vector3(-24f, 0f, 26f), 4),
+            ("Tuzla", new Vector3(32f, 0f, 24f), 3)
+        };
+
+        private static readonly string[] Trees = { "CommonTree_1.fbx", "CommonTree_2.fbx", "CommonTree_3.fbx", "Pine_1.fbx", "Pine_2.fbx", "Pine_3.fbx" };
+        private static readonly string[] Rocks = { "Rock_Medium_1.fbx", "Rock_Medium_2.fbx", "Rock_Medium_3.fbx" };
+
+        [MenuItem("Kervan/Dunya Haritasini Kur")]
+        public static void Build()
+        {
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            AssetUtil.Sun(new Vector3(50f, -30f, 0f), new Color(1f, 0.95f, 0.85f), 1.2f);
+
+            GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            ground.name = "Ground";
+            // 300 m: wider than the camera frustum so no void shows past the edges.
+            ground.transform.localScale = new Vector3(30f, 1f, 30f);
+            ground.GetComponent<Renderer>().sharedMaterial = AssetUtil.ColorMaterial("Assets/_Project/Art/Materials/MapGround.mat", new Color(0.62f, 0.66f, 0.42f));
+
+            string[] housePaths = BuildingPrefabs.Paths;
+            Transform cityGroup = AssetUtil.Group("Cities");
+            for (int i = 0; i < Cities.Length; i++)
+                BuildCity(cityGroup, Cities[i].name, Cities[i].pos, Cities[i].houses, housePaths, i);
+
+            Scatter(AssetUtil.Group("Nature"));
+
+            var caravanGo = new GameObject("Caravan");
+            caravanGo.transform.position = Cities[0].pos;
+            CaravanMover mover = caravanGo.AddComponent<CaravanMover>();
+            // The wagon model's body trails behind its origin (-Z); shift it so the caravan pivot is its centre.
+            AssetUtil.Spawn(AssetUtil.Village + "Prop_Wagon.fbx", caravanGo.transform, new Vector3(0f, 0f, 2.3f), Quaternion.identity, 2f);
+
+            var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
+            camGo.transform.SetPositionAndRotation(new Vector3(0f, 85f, -62f), Quaternion.Euler(58f, 0f, 0f));
+            Camera cam = camGo.AddComponent<Camera>();
+            cam.fieldOfView = 40f;
+            cam.nearClipPlane = 1f;
+            cam.farClipPlane = 400f;
+
+            WorldMapInput input = new GameObject("WorldMap").AddComponent<WorldMapInput>();
+            input.cam = cam;
+            input.caravan = mover;
+
+            EditorSceneManager.SaveScene(scene, ScenePath);
+        }
+
+        private static void BuildCity(Transform parent, string name, Vector3 pos, int houses, string[] housePaths, int seed)
+        {
+            Transform root = AssetUtil.Group(name, parent);
+            root.position = pos;
+            root.gameObject.AddComponent<City>().cityName = name;
+            BoxCollider col = root.gameObject.AddComponent<BoxCollider>();
+            col.center = new Vector3(0f, 3f, 0f);
+            col.size = new Vector3(14f, 6f, 14f);
+
+            var rng = new System.Random(seed * 7919 + 13);
+            for (int h = 0; h < houses; h++)
+            {
+                float angle = h * Mathf.PI * 2f / houses + (float)rng.NextDouble() * 0.6f;
+                Vector3 offset = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * 4.5f;
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(housePaths[rng.Next(housePaths.Length)]);
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, root);
+                go.transform.SetLocalPositionAndRotation(offset, Quaternion.Euler(0f, rng.Next(4) * 90f, 0f));
+            }
+        }
+
+        private static void Scatter(Transform parent)
+        {
+            var rng = new System.Random(42);
+            int placed = 0;
+            for (int attempt = 0; attempt < 2000 && placed < 260; attempt++)
+            {
+                var p = new Vector3((float)rng.NextDouble() * 160f - 80f, 0f, (float)rng.NextDouble() * 120f - 60f);
+                if (!Clear(p))
+                    continue;
+                bool rock = rng.NextDouble() < 0.12;
+                string path = AssetUtil.Nature + (rock ? Rocks[rng.Next(Rocks.Length)] : Trees[rng.Next(Trees.Length)]);
+                float scale = rock ? 1f + (float)rng.NextDouble() * 1.2f : 1.2f + (float)rng.NextDouble() * 0.8f;
+                AssetUtil.Spawn(path, parent, p, Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f), scale);
+                placed++;
+            }
+        }
+
+        /// <summary>Keeps trees off city plots and off the straight routes the caravan drives.</summary>
+        private static bool Clear(Vector3 p)
+        {
+            for (int i = 0; i < Cities.Length; i++)
+            {
+                if ((p - Cities[i].pos).sqrMagnitude < 11f * 11f)
+                    return false;
+                for (int j = i + 1; j < Cities.Length; j++)
+                    if (DistToSegment(p, Cities[i].pos, Cities[j].pos) < 4f)
+                        return false;
+            }
+            return true;
+        }
+
+        private static float DistToSegment(Vector3 p, Vector3 a, Vector3 b)
+        {
+            Vector3 ab = b - a;
+            float t = Mathf.Clamp01(Vector3.Dot(p - a, ab) / ab.sqrMagnitude);
+            return Vector3.Distance(p, a + ab * t);
+        }
+    }
+}
