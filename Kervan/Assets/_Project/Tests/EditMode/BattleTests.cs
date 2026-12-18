@@ -167,6 +167,47 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void Formation_ReverseRotateAndSwap()
+        {
+            Battle b = TestBattle();
+            Assert.IsTrue(b.Arranging);
+            Assert.IsTrue(b.ReverseParty());
+            CollectionAssert.AreEqual(new[] { 2, 1, 0 }, new[] { b.Rank(0), b.Rank(1), b.Rank(2) });
+            b.ReverseParty();
+
+            Assert.IsTrue(b.RotatePartyAfter(0), "guard | archer mage → archer mage guard");
+            CollectionAssert.AreEqual(new[] { 2, 0, 1 }, new[] { b.Rank(0), b.Rank(1), b.Rank(2) });
+            Assert.IsTrue(b.RotatePartyAfter(0), "behind the last one: nothing to move");
+            CollectionAssert.AreEqual(new[] { 2, 0, 1 }, new[] { b.Rank(0), b.Rank(1), b.Rank(2) });
+
+            Assert.IsTrue(b.SwapParty(0, 1), "not neighbours, still fine before the fight");
+            CollectionAssert.AreEqual(new[] { 0, 2, 1 }, new[] { b.Rank(0), b.Rank(1), b.Rank(2) });
+            Assert.IsFalse(b.SwapParty(0, 3), "enemies are not ours to move");
+            Assert.IsFalse(b.RotatePartyAfter(4));
+        }
+
+        [Test]
+        public void Formation_DecidesWhoTakesTheFirstBlow()
+        {
+            Battle b = TestBattle();
+            b.ReverseParty(); // mage in front
+            b.RunEnemies();
+            Assert.AreEqual(18, b.Fighters[2].Hp, "goblin A hits the new front");
+            Assert.AreEqual(40, b.Fighters[0].Hp);
+        }
+
+        [Test]
+        public void Formation_LocksOnceTheFightStarts()
+        {
+            Battle b = Started();
+            Assert.IsFalse(b.Arranging);
+            Assert.IsFalse(b.ReverseParty());
+            Assert.IsFalse(b.RotatePartyAfter(0));
+            Assert.IsFalse(b.SwapParty(0, 2));
+            CollectionAssert.AreEqual(new[] { 0, 1, 2 }, new[] { b.Rank(0), b.Rank(1), b.Rank(2) });
+        }
+
+        [Test]
         public void CanUse_RejectsWrongMoves()
         {
             Battle b = Started(); // archer's turn

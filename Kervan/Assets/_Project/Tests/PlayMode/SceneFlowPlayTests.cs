@@ -130,6 +130,18 @@ namespace Game.Tests.PlayMode
             try
             {
                 var view = Object.FindAnyObjectByType<BattleView>();
+                yield return null;
+                Assert.IsTrue(view.Battle.Arranging, "the fight opens with the formation phase");
+                view.Pick(0);
+                yield return null;
+                yield return Snap("5a_formation");
+                Assert.IsTrue(view.ReverseLine());
+                Assert.AreEqual(0, view.Battle.Rank(2), "mage leads after R");
+                yield return new WaitForSeconds(1f);
+                yield return Snap("5b_formation_reversed");
+                Assert.IsTrue(view.ReverseLine());
+                view.BeginBattle();
+                Assert.IsFalse(view.Battle.Arranging);
                 yield return WaitIdle(view);
                 Assert.IsTrue(view.Battle.IsPlayerTurn);
                 yield return Snap("5_battle_start");

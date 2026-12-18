@@ -21,6 +21,17 @@ namespace Game.Simulation
 
         public void Reverse() => line.Reverse();
 
+        /// <summary>
+        /// Splits the caravan behind <paramref name="fighter"/> and joins the cut-off tail back on in front:
+        /// A B C D, after B → C D A B. Two O(1) concats after the O(n) split.
+        /// </summary>
+        public void RotateAfter(int fighter)
+        {
+            DoublyLinkedList<int> tail = line.SplitAfter(line.Find(fighter));
+            tail.Concat(line);
+            line.Concat(tail);
+        }
+
         /// <summary>0 is the front; the fallen have no rank (-1).</summary>
         public int RankOf(int fighter)
         {

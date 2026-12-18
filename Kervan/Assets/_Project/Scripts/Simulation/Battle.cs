@@ -92,6 +92,38 @@ namespace Game.Simulation
         public int CurrentIndex => turns.Current;
         public Fighter Current => Fighters[turns.Current];
         public bool CanUndo => rune.CanRewind;
+        /// <summary>Before the first turn the player may rearrange the caravan; any turn played ends it.</summary>
+        public bool Arranging { get; private set; } = true;
+
+        /// <summary>Formation, R: the whole caravan turns around.</summary>
+        public bool ReverseParty()
+        {
+            if (!Arranging)
+                return false;
+            party.Reverse();
+            return true;
+        }
+
+        /// <summary>Formation, Q: split behind <paramref name="fighter"/> and join the tail on in front.</summary>
+        public bool RotatePartyAfter(int fighter)
+        {
+            if (!Arranging || !IsPartyMember(fighter))
+                return false;
+            party.RotateAfter(fighter);
+            return true;
+        }
+
+        /// <summary>Formation: any two party members trade places, neighbours or not.</summary>
+        public bool SwapParty(int a, int b)
+        {
+            if (!Arranging || a == b || !IsPartyMember(a) || !IsPartyMember(b))
+                return false;
+            party.Swap(a, b);
+            return true;
+        }
+
+        private bool IsPartyMember(int fighter) => fighter >= 0 && fighter < Fighters.Length && Fighters[fighter].Side == Side.Party;
+
         public bool IsPlayerTurn => Outcome == Outcome.None && Current.Side == Side.Party;
 
         public Outcome Outcome
@@ -151,6 +183,7 @@ namespace Game.Simulation
         /// <summary>Plays enemy turns until it is the player's turn or the battle is over.</summary>
         public List<TurnEvent> RunEnemies()
         {
+            Arranging = false;
             var events = new List<TurnEvent>();
             while (Outcome == Outcome.None && Current.Side == Side.Enemy)
             {
