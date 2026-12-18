@@ -26,10 +26,15 @@ namespace Game.Tests.PlayMode
         {
             yield return null;
             Camera cam = Camera.main;
-            Canvas hud = Nav.GetComponentInChildren<Canvas>();
-            hud.renderMode = RenderMode.ScreenSpaceCamera;
-            hud.worldCamera = cam;
-            hud.planeDistance = cam.nearClipPlane + 0.5f;
+            var overlays = new System.Collections.Generic.List<Canvas>();
+            foreach (Canvas c in Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+            {
+                if (c.renderMode != RenderMode.ScreenSpaceOverlay) continue;
+                overlays.Add(c);
+                c.renderMode = RenderMode.ScreenSpaceCamera;
+                c.worldCamera = cam;
+                c.planeDistance = cam.nearClipPlane + (c.sortingOrder > 0 ? 0.4f : 0.5f);
+            }
             yield return null;
 
             var rt = new RenderTexture(1600, 900, 24);
@@ -45,7 +50,8 @@ namespace Game.Tests.PlayMode
             System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, "play_" + name + ".png"), tex.EncodeToPNG());
             Object.Destroy(tex);
             Object.Destroy(rt);
-            hud.renderMode = RenderMode.ScreenSpaceOverlay;
+            foreach (Canvas c in overlays)
+                c.renderMode = RenderMode.ScreenSpaceOverlay;
         }
 
         private static IEnumerator Press()
@@ -90,6 +96,85 @@ namespace Game.Tests.PlayMode
             var caravan = Object.FindAnyObjectByType<CaravanMover>();
             Vector3 c = WorldMapInput.FindCity("Kumkale").transform.position;
             Assert.Less(Vector2.Distance(new Vector2(caravan.transform.position.x, caravan.transform.position.z), new Vector2(c.x, c.z)), 0.01f);
+        }
+
+        private static IEnumerator WaitIdle(BattleView view)
+        {
+            float end = Time.realtimeSinceStartup + 20f;
+            while (view.Busy && Time.realtimeSinceStartup < end)
+                yield return null;
+            Assert.IsFalse(view.Busy);
+        }
+
+        private static int[] Hps(Battle b)
+        {
+            var hp = new int[b.Fighters.Count];
+            for (int i = 0; i < hp.Length; i++)
+                hp[i] = b.Fighters[i].Hp;
+            return hp;
+        }
+
+        [UnityTest]
+        public IEnumerator TestBattle_RuneThenWin_PaysAndReturnsToMap()
+        {
+            SceneManager.LoadScene(SceneNames.Boot);
+            yield return WaitForScene(SceneNames.Inn);
+            yield return Press();
+            yield return WaitForScene(SceneNames.WorldMap);
+            int gold = GameState.Instance.Gold;
+
+            Nav.StartTestBattle();
+            yield return WaitForScene(SceneNames.Battle);
+            Time.timeScale = 4f;
+            try
+            {
+                var view = Object.FindAnyObjectByType<BattleView>();
+                yield return WaitIdle(view);
+                Assert.IsTrue(view.Battle.IsPlayerTurn);
+                yield return Snap("5_battle_start");
+
+                int[] before = Hps(view.Battle);
+                Assert.IsTrue(view.Act(Move.Attack, 3));
+                yield return new WaitForSeconds(0.5f);
+                yield return Snap("6_battle_attack");
+                yield return WaitIdle(view);
+                Assert.IsTrue(view.Undo());
+                CollectionAssert.AreEqual(before, Hps(view.Battle));
+                Assert.AreEqual(Battle.StartRunes - 1, view.Battle.Runes);
+
+                for (int turn = 0; turn < 50 && view.Battle.Outcome == Outcome.None; turn++)
+                {
+                    Battle b = view.Battle;
+                    if (b.CanUse(Move.Spell))
+                    {
+                        view.Act(Move.Spell);
+                    }
+                    else
+                    {
+                        int weakest = -1;
+                        for (int i = 0; i < b.Fighters.Count; i++)
+                            if (b.CanUse(Move.Attack, i) && (weakest < 0 || b.Fighters[i].Hp < b.Fighters[weakest].Hp))
+                                weakest = i;
+                        Assert.IsTrue(view.Act(Move.Attack, weakest));
+                    }
+                    if (turn == 2)
+                    {
+                        yield return new WaitForSeconds(1.2f);
+                        yield return Snap("7_battle_mid");
+                    }
+                    yield return WaitIdle(view);
+                }
+                Assert.AreEqual(Outcome.Won, view.Battle.Outcome);
+                yield return null;
+                yield return Snap("8_battle_won");
+                view.Finish();
+            }
+            finally
+            {
+                Time.timeScale = 1f;
+            }
+            yield return WaitForScene(SceneNames.WorldMap);
+            Assert.AreEqual(gold + 30, GameState.Instance.Gold);
         }
     }
 }

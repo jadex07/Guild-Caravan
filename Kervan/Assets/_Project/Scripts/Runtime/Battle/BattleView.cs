@@ -1,0 +1,240 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace Game.Runtime
+{
+    /// <summary>
+    /// Plays a <see cref="Battle"/> on the fighters placed in the scene: click an enemy to attack, buttons for the
+    /// special move and the Time Rune, floating health bars, and the result screen.
+    /// </summary>
+    public sealed class BattleView : MonoBehaviour
+    {
+        /// <summary>One animator per <see cref="Battle.Test"/> fighter, in the same order. Set by the scene builder.</summary>
+        public Animator[] fighters;
+
+        public Battle Battle { get; private set; }
+        public bool Busy { get; private set; }
+
+        private Font font;
+        private Text status;
+        private Button special, rune, result;
+        private Text specialText, runeText, resultText;
+        private GameObject resultPanel;
+        private readonly List<Transform> bars = new List<Transform>();
+        private readonly List<RectTransform> fills = new List<RectTransform>();
+        private readonly List<Text> hpTexts = new List<Text>();
+        private float[] barHeights;
+        private int[] shownHp;
+
+        private void Start()
+        {
+            Battle = Battle.Test();
+            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            shownHp = new int[fighters.Length];
+            barHeights = new float[fighters.Length];
+            for (int i = 0; i < fighters.Length; i++)
+            {
+                shownHp[i] = Battle.Fighters[i].Hp;
+                Bounds b = new Bounds(fighters[i].transform.position, Vector3.zero);
+                foreach (Renderer r in fighters[i].GetComponentsInChildren<Renderer>())
+                    b.Encapsulate(r.bounds);
+                barHeights[i] = b.max.y + 0.35f;
+                MakeBar(i);
+            }
+            MakeHud();
+            StartCoroutine(PlayEvents(Battle.RunEnemies()));
+        }
+
+        private void Update()
+        {
+            RefreshHud();
+            if (Busy || !Battle.IsPlayerTurn || Mouse.current == null || !Mouse.current.leftButton.wasPressedThisFrame)
+                return;
+            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
+                return;
+            if (Physics.Raycast(Camera.main.ScreenPointToRay(Mouse.current.position.ReadValue()), out RaycastHit hit, 200f))
+                Act(Move.Attack, System.Array.IndexOf(fighters, hit.collider.GetComponent<Animator>()));
+        }
+
+        private void LateUpdate()
+        {
+            Quaternion face = Camera.main.transform.rotation;
+            for (int i = 0; i < bars.Count; i++)
+                bars[i].SetPositionAndRotation(fighters[i].transform.position + Vector3.up * (barHeights[i] - fighters[i].transform.position.y), face);
+        }
+
+        /// <summary>Plays a player move if it is allowed now. Public so tests can drive the battle.</summary>
+        public bool Act(Move move, int target = -1)
+        {
+            if (Busy || !Battle.CanUse(move, target))
+                return false;
+            StartCoroutine(PlayEvents(Battle.Play(move, target)));
+            return true;
+        }
+
+        /// <summary>Uses the Time Rune and snaps every fighter back to the restored state.</summary>
+        public bool Undo()
+        {
+            if (Busy || !Battle.Undo())
+                return false;
+            for (int i = 0; i < fighters.Length; i++)
+            {
+                shownHp[i] = Battle.Fighters[i].Hp;
+                fighters[i].Rebind();
+                if (!Battle.Fighters[i].Alive)
+                    fighters[i].Play("Die", 0, 1f);
+            }
+            status.text = "Zaman geri sarıldı.";
+            return true;
+        }
+
+        /// <summary>Leaves the battle: back to the map with the reward, or to the inn after a defeat.</summary>
+        public void Finish()
+        {
+            GameState state = GameState.Instance;
+            if (Battle.Outcome == Outcome.Won)
+            {
+                state.Gold += Battle.Reward;
+                SceneManager.LoadScene(SceneNames.WorldMap);
+            }
+            else
+            {
+                state.CurrentCity = SceneNames.HomeCity;
+                SceneManager.LoadScene(SceneNames.Inn);
+            }
+        }
+
+        private IEnumerator PlayEvents(List<TurnEvent> events)
+        {
+            Busy = true;
+            foreach (TurnEvent e in events)
+            {
+                Fighter actor = Battle.Fighters[e.Actor];
+                if (e.Move == Move.Defend)
+                {
+                    status.text = actor.Name + " savunmaya geçti.";
+                    yield return new WaitForSeconds(0.6f);
+                    continue;
+                }
+
+                fighters[e.Actor].SetTrigger(e.Move == Move.Spell ? "Cast" : "Attack");
+                status.text = e.Move == Move.Spell
+                    ? actor.Name + " büyü yaptı: her düşmana " + e.Hits[0].Damage + " hasar."
+                    : actor.Name + " → " + Battle.Fighters[e.Hits[0].Target].Name + ": " + e.Hits[0].Damage + " hasar.";
+                yield return new WaitForSeconds(0.45f);
+                foreach (Hit h in e.Hits)
+                {
+                    shownHp[h.Target] = Mathf.Max(0, shownHp[h.Target] - h.Damage);
+                    fighters[h.Target].SetTrigger(h.Killed ? "Die" : "Hit");
+                }
+                yield return new WaitForSeconds(0.7f);
+            }
+            if (Battle.Outcome != Outcome.None)
+                yield return new WaitForSeconds(1.5f); // let the last fall finish before the result shows
+            Busy = false;
+        }
+
+        private void RefreshHud()
+        {
+            Outcome outcome = Battle.Outcome;
+            bool idle = !Busy && outcome == Outcome.None;
+
+            for (int i = 0; i < fills.Count; i++)
+            {
+                Fighter f = Battle.Fighters[i];
+                fills[i].anchorMax = new Vector2((float)shownHp[i] / f.MaxHp, 1f);
+                hpTexts[i].text = f.Name + "  " + shownHp[i] + "/" + f.MaxHp;
+                bars[i].gameObject.SetActive(shownHp[i] > 0);
+            }
+
+            bool mine = idle && Battle.IsPlayerTurn;
+            Move sp = mine ? Battle.Current.Special : Move.Attack;
+            special.gameObject.SetActive(sp != Move.Attack);
+            specialText.text = sp == Move.Defend ? "Savun" : "Büyü (tüm düşmanlar)";
+            // A lost battle can still be rewound; that is what the rune is for.
+            rune.gameObject.SetActive(outcome != Outcome.Won);
+            rune.interactable = !Busy && Battle.CanUndo;
+            runeText.text = "Zaman Rünü (" + Battle.Runes + ")";
+            if (mine && !status.text.StartsWith("Sıra"))
+                status.text = "Sıra: " + Battle.Current.Name + " — saldırmak için bir düşmana tıkla";
+
+            bool over = !Busy && outcome != Outcome.None;
+            resultPanel.SetActive(over);
+            status.transform.parent.gameObject.SetActive(!over);
+            if (over)
+            {
+                resultText.text = outcome == Outcome.Won ? "Zafer!  +" + Battle.Reward + " altın"
+                    : Battle.CanUndo ? "Yenilgi... Zaman Rünü ile geri sarabilirsin." : "Yenilgi... Kervan hana döner.";
+                result.GetComponentInChildren<Text>().text = outcome == Outcome.Won ? "Haritaya Dön" : "Hana Dön";
+            }
+        }
+
+        private void MakeHud()
+        {
+            var canvasGo = new GameObject("BattleHUD", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            canvasGo.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            canvasGo.GetComponent<Canvas>().sortingOrder = 1;
+            var scaler = canvasGo.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1600f, 900f);
+            Transform root = canvasGo.transform;
+
+            status = SceneNav.Label(SceneNav.Panel(root, "Status", new Vector2(0.5f, 1f), new Vector2(-380f, -80f), new Vector2(760f, 48f)).transform, font, 24, TextAnchor.MiddleCenter);
+
+            special = MakeButton(root, new Vector2(-350f, 32f), new Vector2(330f, 64f), () => Act(Battle.Current.Special), out specialText);
+            rune = MakeButton(root, new Vector2(20f, 32f), new Vector2(330f, 64f), () => Undo(), out runeText);
+
+            Image panel = SceneNav.Panel(root, "Result", new Vector2(0.5f, 0.5f), new Vector2(-300f, -110f), new Vector2(600f, 220f));
+            resultPanel = panel.gameObject;
+            resultText = SceneNav.Label(panel.transform, font, 40, TextAnchor.UpperCenter);
+            ((RectTransform)resultText.transform).offsetMax = new Vector2(0f, -30f);
+            result = MakeButton(panel.transform, new Vector2(-150f, 24f), new Vector2(300f, 64f), Finish, out _);
+            RectTransform rt = (RectTransform)result.transform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
+            resultPanel.SetActive(false);
+        }
+
+        private Button MakeButton(Transform parent, Vector2 pos, Vector2 size, UnityEngine.Events.UnityAction onClick, out Text label)
+        {
+            Image bg = SceneNav.Panel(parent, "Button", new Vector2(0.5f, 0f), pos, size);
+            bg.color = new Color(0.25f, 0.17f, 0.1f, 0.9f);
+            Button b = bg.gameObject.AddComponent<Button>();
+            b.onClick.AddListener(onClick);
+            label = SceneNav.Label(bg.transform, font, 26, TextAnchor.MiddleCenter);
+            return b;
+        }
+
+        private void MakeBar(int i)
+        {
+            var go = new GameObject("Bar_" + Battle.Fighters[i].Name, typeof(RectTransform), typeof(Canvas));
+            go.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
+            var rt = (RectTransform)go.transform;
+            rt.sizeDelta = new Vector2(200f, 60f);
+            rt.localScale = Vector3.one * 0.006f;
+
+            Image bg = SceneNav.Panel(go.transform, "Back", new Vector2(0f, 0f), Vector2.zero, new Vector2(200f, 18f));
+            bool party = Battle.Fighters[i].Side == Side.Party;
+            Image fill = new GameObject("Fill", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            fill.transform.SetParent(bg.transform, false);
+            fill.color = party ? new Color(0.35f, 0.8f, 0.35f) : new Color(0.85f, 0.25f, 0.2f);
+            var frt = (RectTransform)fill.transform;
+            frt.anchorMin = Vector2.zero;
+            frt.anchorMax = Vector2.one;
+            frt.offsetMin = new Vector2(2f, 2f);
+            frt.offsetMax = new Vector2(-2f, -2f);
+
+            Text label = SceneNav.Label(go.transform, font, 26, TextAnchor.UpperCenter);
+            label.horizontalOverflow = HorizontalWrapMode.Overflow;
+            ((RectTransform)label.transform).offsetMin = new Vector2(0f, 20f);
+            label.gameObject.AddComponent<Outline>();
+            bars.Add(go.transform);
+            fills.Add(frt);
+            hpTexts.Add(label);
+        }
+    }
+}

@@ -27,7 +27,10 @@
 - [ ] **Sprint 3** – `CityData` (seed) + `CityBuilder`: her şehir farklı ama her girişte aynı
 - [ ] **Sprint 4** – `CaravanChain` (çift yönlü bağlı liste) + dizilim ekranı, birim istatistikleri
 - [ ] **Sprint 5** – Yol olayları: pusu (kaç/savaş), mağara (Modular Dungeon)
-- [ ] **Sprint 6** – Sıra tabanlı savaş: RingQueue sıra, ArrayStack ile Zaman Rünü (geri al)
+- [x] **Sprint 6** – Sıra tabanlı savaş: RingQueue sıra, ArrayStack ile Zaman Rünü (geri al)
+  - Battle sahnesi, haritada geçici "Test Savaşı" butonu (Sprint 5 pusuları gelince kalkacak)
+  - Kurallar deterministik: hıza göre sıra, düşman en zayıfa vurur; Muhafız Savun, Büyücü alan büyüsü
+  - Zaman Rünü savaş başına 3 hak, yenilgiyi de geri sarabilir
 - [ ] **Sprint 7** – Görev tablosu, altın, ticaret, birim kiralama
 - [ ] **Sprint 8** – Kaydet/yükle (JSON), ana menü, build
 

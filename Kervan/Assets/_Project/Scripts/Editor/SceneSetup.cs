@@ -10,7 +10,7 @@ namespace Game.Editor
     public static class SceneSetup
     {
         private const string Scenes = "Assets/_Project/Scenes/";
-        private static readonly string[] BuildOrder = { SceneNames.Boot, SceneNames.Inn, SceneNames.WorldMap, SceneNames.City };
+        private static readonly string[] BuildOrder = { SceneNames.Boot, SceneNames.Inn, SceneNames.WorldMap, SceneNames.City, SceneNames.Battle };
 
         [MenuItem("Kervan/Tum Sahneleri Kur")]
         public static void BuildAll()
@@ -21,6 +21,7 @@ namespace Game.Editor
             BuildBoot();
             WorldMapSceneBuilder.Build();
             BuildCity();
+            BuildBattle();
 
             var list = new EditorBuildSettingsScene[BuildOrder.Length];
             for (int i = 0; i < BuildOrder.Length; i++)
@@ -85,6 +86,58 @@ namespace Game.Editor
             EditorSceneManager.SaveScene(scene, Scenes + SceneNames.City + ".unity");
         }
 
+        /// <summary>A clearing with the <see cref="Battle.Test"/> fighters lined up: party on the left, enemies on the right.</summary>
+        private static void BuildBattle()
+        {
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            AssetUtil.Sun(new Vector3(48f, -30f, 0f), new Color(1f, 0.93f, 0.8f), 1.3f);
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.55f, 0.6f, 0.7f);
+            RenderSettings.ambientEquatorColor = new Color(0.45f, 0.45f, 0.38f);
+            RenderSettings.ambientGroundColor = new Color(0.2f, 0.2f, 0.15f);
+
+            GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            ground.name = "Ground";
+            ground.transform.localScale = new Vector3(6f, 1f, 6f);
+            ground.GetComponent<Renderer>().sharedMaterial = AssetUtil.ColorMaterial("Assets/_Project/Art/Materials/BattleGround.mat", new Color(0.45f, 0.55f, 0.3f));
+
+            Transform nature = AssetUtil.Group("Nature");
+            string[] trees = { "CommonTree_1.fbx", "Pine_2.fbx", "CommonTree_3.fbx", "Pine_1.fbx", "CommonTree_2.fbx", "Pine_3.fbx" };
+            for (int i = 0; i < 9; i++)
+                AssetUtil.Spawn(AssetUtil.Nature + trees[i % trees.Length], nature, new Vector3(-12f + i * 3f, 0f, 8f + (i % 3) * 2.5f), Quaternion.Euler(0f, i * 40f, 0f), 1.4f);
+            AssetUtil.Spawn(AssetUtil.Nature + "Rock_Medium_1.fbx", nature, new Vector3(-7f, 0f, 3f), Quaternion.identity);
+            AssetUtil.Spawn(AssetUtil.Nature + "Rock_Medium_2.fbx", nature, new Vector3(7.5f, 0f, 4f), Quaternion.Euler(0f, 70f, 0f));
+
+            Battle battle = Battle.Test();
+            Transform fighters = AssetUtil.Group("Fighters");
+            var animators = new Animator[battle.Fighters.Count];
+            int party = 0, enemy = 0;
+            for (int i = 0; i < animators.Length; i++)
+            {
+                Fighter f = battle.Fighters[i];
+                bool ours = f.Side == Side.Party;
+                int row = ours ? party++ : enemy++;
+                var pos = new Vector3(ours ? -3.6f + row * 0.3f : 3.6f - row * 0.3f, 0f, -2.2f + row * 2.2f);
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/Units/" + f.Prefab + ".prefab");
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, fighters);
+                go.name = f.Name;
+                go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, ours ? -65f : 65f, 0f)); // models face -Z
+                var col = go.AddComponent<CapsuleCollider>();
+                col.center = new Vector3(0f, 0.9f, 0f);
+                col.height = 1.8f;
+                col.radius = 0.45f;
+                animators[i] = go.GetComponent<Animator>();
+            }
+            new GameObject("BattleView").AddComponent<BattleView>().fighters = animators;
+
+            var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
+            camGo.transform.position = new Vector3(0f, 3.8f, -8f);
+            camGo.transform.LookAt(new Vector3(0f, 1f, 0.3f));
+            camGo.AddComponent<Camera>().fieldOfView = 45f;
+
+            EditorSceneManager.SaveScene(scene, Scenes + SceneNames.Battle + ".unity");
+        }
+
         private static void Unit(string name, Transform parent, Vector3 pos, float yaw)
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/Units/" + name + ".prefab");
@@ -95,7 +148,7 @@ namespace Game.Editor
         /// <summary>Batch entry: render the game scenes to Logs/Screens (run after BuildAll in a separate launch).</summary>
         public static void Capture()
         {
-            foreach (string name in new[] { SceneNames.Inn, SceneNames.WorldMap, SceneNames.City })
+            foreach (string name in new[] { SceneNames.Inn, SceneNames.WorldMap, SceneNames.City, SceneNames.Battle })
             {
                 EditorSceneManager.OpenScene(Scenes + name + ".unity");
                 AnimationClip idle = AssetUtil.Clip("Assets/ThirdParty/Quaternius/Animations/UAL1_Standard.fbx", "Sword_Idle");
