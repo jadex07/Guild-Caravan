@@ -90,7 +90,7 @@ namespace Game.Editor
         private const string Data = "Assets/_Project/Data/";
 
         /// <summary>Creates or updates a unit asset; data lives in assets, not code.</summary>
-        private static UnitData UnitAsset(string file, string display, string prefab, int hp, int power, int speed, Move special = Move.Attack)
+        private static UnitData UnitAsset(string file, string display, string prefab, int hp, int power, int speed, Reach reach, Move special = Move.Attack)
         {
             AssetUtil.EnsureFolder(Data + "Units");
             string path = Data + "Units/" + file + ".asset";
@@ -106,6 +106,7 @@ namespace Game.Editor
             u.power = power;
             u.speed = speed;
             u.special = special;
+            u.reach = reach;
             EditorUtility.SetDirty(u);
             return u;
         }
@@ -113,11 +114,11 @@ namespace Game.Editor
         /// <summary>The fight behind the map's test button, until road ambushes arrive.</summary>
         private static EncounterData TestAmbush()
         {
-            UnitData guard = UnitAsset("Guard", "Muhafız", "Guard", 40, 6, 3, Move.Defend);
-            UnitData archer = UnitAsset("Archer", "Okçu", "Archer", 26, 9, 5);
-            UnitData mage = UnitAsset("Mage", "Büyücü", "Mage", 22, 7, 4, Move.Spell);
-            UnitData goblin = UnitAsset("Goblin", "Goblin", "Goblin", 18, 4, 6);
-            UnitData imp = UnitAsset("Imp", "İmp", "Imp", 26, 6, 2);
+            UnitData guard = UnitAsset("Guard", "Muhafız", "Guard", 40, 6, 3, Reach.Melee, Move.Defend);
+            UnitData archer = UnitAsset("Archer", "Okçu", "Archer", 26, 9, 5, Reach.Ranged);
+            UnitData mage = UnitAsset("Mage", "Büyücü", "Mage", 22, 7, 4, Reach.Ranged, Move.Spell);
+            UnitData goblin = UnitAsset("Goblin", "Goblin", "Goblin", 18, 4, 6, Reach.Melee);
+            UnitData imp = UnitAsset("Imp", "İmp", "Imp", 26, 6, 2, Reach.Ranged);
 
             AssetUtil.EnsureFolder(Data + "Encounters");
             string path = Data + "Encounters/TestAmbush.asset";

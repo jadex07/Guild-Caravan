@@ -14,8 +14,10 @@ namespace Game.Runtime
         public int speed = 3;
         [Tooltip("Attack means no special move.")]
         public Move special = Move.Attack;
+        [Tooltip("Melee hits only front to front; ranged hits the enemy opposite.")]
+        public Reach reach = Reach.Melee;
 
         public Fighter ToFighter(Side side, string suffix) =>
-            new Fighter(displayName + suffix, side, hp, power, speed, special);
+            new Fighter(displayName + suffix, side, hp, power, speed, special, reach);
     }
 }

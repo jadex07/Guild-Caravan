@@ -6,19 +6,22 @@ namespace Game.Tests.EditMode
 {
     public sealed class BattleTests
     {
-        // TestBattle(): 0 Guard(40/6/3 Defend) 1 Archer(26/9/5) 2 Mage(22/7/4 Spell) 3 GoblinA(18/4/6) 4 GoblinB(18/4/6) 5 Imp(26/6/2)
+        // TestBattle(), front of each line first:
+        //   party 0 Guard(40/6/3 melee, Defend) 1 Archer(26/9/5 ranged) 2 Mage(22/7/4 ranged, Spell)
+        //   enemy 3 GoblinA(18/4/6 melee)        4 GoblinB(18/4/6 melee)  5 Imp(26/6/2 ranged)
 
         /// <summary>Same numbers as the TestAmbush encounter asset.</summary>
         internal static Battle TestBattle() => new Battle(new[]
         {
-            new Fighter("Muhafız", Side.Party, 40, 6, 3, Move.Defend),
-            new Fighter("Okçu", Side.Party, 26, 9, 5),
-            new Fighter("Büyücü", Side.Party, 22, 7, 4, Move.Spell),
-            new Fighter("Goblin A", Side.Enemy, 18, 4, 6),
-            new Fighter("Goblin B", Side.Enemy, 18, 4, 6),
-            new Fighter("İmp", Side.Enemy, 26, 6, 2),
+            new Fighter("Muhafız", Side.Party, 40, 6, 3, Move.Defend, Reach.Melee),
+            new Fighter("Okçu", Side.Party, 26, 9, 5, Move.Attack, Reach.Ranged),
+            new Fighter("Büyücü", Side.Party, 22, 7, 4, Move.Spell, Reach.Ranged),
+            new Fighter("Goblin A", Side.Enemy, 18, 4, 6, Move.Attack, Reach.Melee),
+            new Fighter("Goblin B", Side.Enemy, 18, 4, 6, Move.Attack, Reach.Melee),
+            new Fighter("İmp", Side.Enemy, 26, 6, 2, Move.Attack, Reach.Ranged),
         }, 30);
 
+        /// <summary>After the goblins' opening turns; the archer is up.</summary>
         private static Battle Started()
         {
             Battle b = TestBattle();
@@ -34,25 +37,64 @@ namespace Game.Tests.EditMode
             return hp;
         }
 
+        private static int[] Ranks(Battle b)
+        {
+            var rank = new int[b.Fighters.Length];
+            for (int i = 0; i < rank.Length; i++)
+                rank[i] = b.Rank(i);
+            return rank;
+        }
+
         [Test]
-        public void FastestActFirst_EnemiesHitTheWeakest()
+        public void FastestActFirst_FrontGoblinHitsTheGuard_BackGoblinWaits()
         {
             Battle b = TestBattle();
             Assert.AreEqual(3, b.CurrentIndex, "goblins are fastest");
             List<TurnEvent> events = b.RunEnemies();
             Assert.AreEqual(2, events.Count);
-            Assert.AreEqual(2, events[0].Hits[0].Target, "mage has the least hp");
-            Assert.AreEqual(14, b.Fighters[2].Hp);
+            Assert.AreEqual(0, events[0].Hits[0].Target, "melee reaches only the front");
+            Assert.AreEqual(36, b.Fighters[0].Hp);
+            Assert.AreEqual(Move.Defend, events[1].Move, "goblin B reaches no one from the second rank");
             Assert.AreEqual(1, b.CurrentIndex, "archer is next");
             Assert.IsTrue(b.IsPlayerTurn);
         }
 
         [Test]
-        public void Attack_DealsPower()
+        public void Reach_DecidesWhoCanBeHit()
         {
             Battle b = Started();
-            b.Play(Move.Attack, 3);
-            Assert.AreEqual(9, b.Fighters[3].Hp);
+            CollectionAssert.AreEqual(new[] { 0, 1, 2, 0, 1, 2 }, Ranks(b));
+            Assert.AreEqual(3, b.TargetOf(0), "guard: front to front");
+            Assert.AreEqual(4, b.TargetOf(1), "archer: the goblin opposite");
+            Assert.AreEqual(5, b.TargetOf(2), "mage: the imp opposite");
+            Assert.AreEqual(-1, b.TargetOf(4), "goblin B is not in front");
+            Assert.AreEqual(2, b.TargetOf(5), "imp: the mage opposite");
+            Assert.IsTrue(b.CanUse(Move.Attack, 4));
+            Assert.IsFalse(b.CanUse(Move.Attack, 3), "archer cannot pick the front goblin");
+            Assert.IsFalse(b.CanUse(Move.Attack, 5));
+        }
+
+        [Test]
+        public void Ranged_HitsTheLastFoe_WhenTheirLineIsShorter()
+        {
+            var b = new Battle(new[]
+            {
+                new Fighter("T", Side.Party, 10, 1, 1),
+                new Fighter("A", Side.Party, 10, 1, 1, Move.Attack, Reach.Ranged),
+                new Fighter("B", Side.Party, 10, 1, 1, Move.Attack, Reach.Ranged),
+                new Fighter("E", Side.Enemy, 10, 1, 1),
+            }, 0);
+            Assert.AreEqual(3, b.TargetOf(1));
+            Assert.AreEqual(3, b.TargetOf(2));
+            Assert.AreEqual(0, b.TargetOf(3));
+        }
+
+        [Test]
+        public void Attack_DealsPower_HalvedOnAGuardingFoe()
+        {
+            Battle b = Started();
+            b.Play(Move.Attack, 4);
+            Assert.AreEqual(13, b.Fighters[4].Hp, "9 halved and rounded up is 5");
             Assert.AreEqual(2, b.CurrentIndex, "mage follows the archer");
         }
 
@@ -60,11 +102,11 @@ namespace Game.Tests.EditMode
         public void Spell_HitsEveryEnemyForHalfPower()
         {
             Battle b = Started();
-            b.Play(Move.Attack, 3);
+            b.Play(Move.Attack, 4);
             List<TurnEvent> events = b.Play(Move.Spell);
             Assert.AreEqual(3, events[0].Hits.Count);
-            Assert.AreEqual(5, b.Fighters[3].Hp);
-            Assert.AreEqual(14, b.Fighters[4].Hp);
+            Assert.AreEqual(14, b.Fighters[3].Hp);
+            Assert.AreEqual(11, b.Fighters[4].Hp, "still guarding");
             Assert.AreEqual(22, b.Fighters[5].Hp);
         }
 
@@ -84,6 +126,88 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void Death_ClosesTheLine_AndTheFallenLoseTheirTurns()
+        {
+            var b = new Battle(new[]
+            {
+                new Fighter("P", Side.Party, 20, 50, 9),
+                new Fighter("E1", Side.Enemy, 10, 1, 5),
+                new Fighter("E2", Side.Enemy, 10, 3, 1),
+            }, 0);
+            List<TurnEvent> events = b.Play(Move.Attack, 1);
+            Assert.IsTrue(events[0].Hits[0].Killed);
+            Assert.AreEqual(2, events.Count, "E1 is skipped");
+            Assert.AreEqual(2, events[1].Actor);
+            Assert.AreEqual(Move.Attack, events[1].Move, "E2 stepped up to the front and can strike");
+            Assert.AreEqual(17, b.Fighters[0].Hp);
+            Assert.AreEqual(0, b.Rank(2));
+            Assert.AreEqual(-1, b.Rank(1));
+        }
+
+        [Test]
+        public void Swap_TradesPlacesWithANeighbour()
+        {
+            Battle b = Started(); // archer's turn, rank 1
+            Assert.IsTrue(b.CanUse(Move.Swap, 0));
+            Assert.IsTrue(b.CanUse(Move.Swap, 2));
+            Assert.IsFalse(b.CanUse(Move.Swap, 1), "self");
+            Assert.IsFalse(b.CanUse(Move.Swap, 3), "enemy");
+
+            List<TurnEvent> events = b.Play(Move.Swap, 0);
+            Assert.AreEqual(Move.Swap, events[0].Move);
+            Assert.AreEqual(0, events[0].Target);
+            Assert.AreEqual(0, b.Rank(1));
+            Assert.AreEqual(1, b.Rank(0));
+            Assert.AreEqual(3, b.TargetOf(1), "archer in front now shoots the front goblin");
+            Assert.AreEqual(-1, b.TargetOf(0), "guard reaches no one from behind");
+
+            Assert.AreEqual(2, b.CurrentIndex, "mage, rank 2");
+            Assert.IsTrue(b.CanUse(Move.Swap, 0));
+            Assert.IsFalse(b.CanUse(Move.Swap, 1), "not a neighbour");
+        }
+
+        [Test]
+        public void Formation_ReverseRotateAndSwap()
+        {
+            Battle b = TestBattle();
+            Assert.IsTrue(b.Arranging);
+            Assert.IsTrue(b.ReverseParty());
+            CollectionAssert.AreEqual(new[] { 2, 1, 0 }, new[] { b.Rank(0), b.Rank(1), b.Rank(2) });
+            b.ReverseParty();
+
+            Assert.IsTrue(b.RotatePartyAfter(0), "guard | archer mage → archer mage guard");
+            CollectionAssert.AreEqual(new[] { 2, 0, 1 }, new[] { b.Rank(0), b.Rank(1), b.Rank(2) });
+            Assert.IsTrue(b.RotatePartyAfter(0), "behind the last one: nothing to move");
+            CollectionAssert.AreEqual(new[] { 2, 0, 1 }, new[] { b.Rank(0), b.Rank(1), b.Rank(2) });
+
+            Assert.IsTrue(b.SwapParty(0, 1), "not neighbours, still fine before the fight");
+            CollectionAssert.AreEqual(new[] { 0, 2, 1 }, new[] { b.Rank(0), b.Rank(1), b.Rank(2) });
+            Assert.IsFalse(b.SwapParty(0, 3), "enemies are not ours to move");
+            Assert.IsFalse(b.RotatePartyAfter(4));
+        }
+
+        [Test]
+        public void Formation_DecidesWhoTakesTheFirstBlow()
+        {
+            Battle b = TestBattle();
+            b.ReverseParty(); // mage in front
+            b.RunEnemies();
+            Assert.AreEqual(18, b.Fighters[2].Hp, "goblin A hits the new front");
+            Assert.AreEqual(40, b.Fighters[0].Hp);
+        }
+
+        [Test]
+        public void Formation_LocksOnceTheFightStarts()
+        {
+            Battle b = Started();
+            Assert.IsFalse(b.Arranging);
+            Assert.IsFalse(b.ReverseParty());
+            Assert.IsFalse(b.RotatePartyAfter(0));
+            Assert.IsFalse(b.SwapParty(0, 2));
+            CollectionAssert.AreEqual(new[] { 0, 1, 2 }, new[] { b.Rank(0), b.Rank(1), b.Rank(2) });
+        }
+
+        [Test]
         public void CanUse_RejectsWrongMoves()
         {
             Battle b = Started(); // archer's turn
@@ -91,22 +215,24 @@ namespace Game.Tests.EditMode
             Assert.IsFalse(b.CanUse(Move.Spell), "archer has no spell");
             Assert.IsFalse(b.CanUse(Move.Defend));
             Assert.IsFalse(b.CanUse(Move.Attack, 99));
-            Assert.IsTrue(b.CanUse(Move.Attack, 5));
+            Assert.IsFalse(b.CanUse(Move.Swap, 99));
+            Assert.IsTrue(b.CanUse(Move.Attack, 4));
         }
 
         [Test]
-        public void TimeRune_RestoresExactState()
+        public void TimeRune_RestoresHpAndTheLine()
         {
             Battle b = Started();
-            int[] before = Hps(b);
+            int[] hp = Hps(b), ranks = Ranks(b);
             int actor = b.CurrentIndex;
-            b.Play(Move.Attack, 3);
+            b.Play(Move.Swap, 0);
             b.Play(Move.Spell);
-            b.Play(Move.Attack, 3); // guard kills goblin A, imp answers
+            b.Play(Move.Defend); // guard, then the imp and a new round answer
             Assert.IsTrue(b.Undo());
             Assert.IsTrue(b.Undo());
             Assert.IsTrue(b.Undo());
-            CollectionAssert.AreEqual(before, Hps(b));
+            CollectionAssert.AreEqual(hp, Hps(b));
+            CollectionAssert.AreEqual(ranks, Ranks(b));
             Assert.AreEqual(actor, b.CurrentIndex);
             Assert.AreEqual(0, b.Runes);
         }
@@ -119,40 +245,37 @@ namespace Game.Tests.EditMode
             Assert.AreEqual(Battle.StartRunes, b.Runes);
             for (int i = 0; i < Battle.StartRunes; i++)
             {
-                b.Play(Move.Attack, 5);
+                b.Play(Move.Attack, 4);
                 Assert.IsTrue(b.Undo());
             }
-            b.Play(Move.Attack, 5);
+            b.Play(Move.Attack, 4);
             Assert.IsFalse(b.Undo(), "runes spent");
             Assert.IsFalse(b.CanUndo);
         }
 
-        [Test]
-        public void DeadFightersLoseTheirTurns()
+        /// <summary>Spell if you can, else hit whoever you reach, else guard, else step forward.</summary>
+        internal static void PlayGreedy(Battle b, out Move move, out int target)
         {
-            Battle b = Started();
-            b.Play(Move.Attack, 3);
-            b.Play(Move.Spell);
-            List<TurnEvent> events = b.Play(Move.Attack, 3);
-            Assert.IsTrue(events[0].Hits[0].Killed);
-            foreach (TurnEvent e in events)
-                Assert.AreNotEqual(3, e.Actor);
-            Assert.AreEqual(5, events[1].Actor, "imp closes the round");
-            Assert.AreEqual(4, events[2].Actor, "next round starts with the surviving goblin");
+            int me = b.CurrentIndex;
+            target = b.TargetOf(me);
+            move = b.CanUse(Move.Spell) ? Move.Spell
+                : target >= 0 ? Move.Attack
+                : b.CanUse(Move.Defend) ? Move.Defend
+                : Move.Swap;
+            if (move == Move.Swap)
+                for (int i = 0; i < b.Fighters.Length; i++)
+                    if (b.Fighters[i].Side == Side.Party && b.Rank(i) == b.Rank(me) - 1)
+                        target = i;
         }
 
         [Test]
         public void GreedyPlay_WinsTheTestBattle()
         {
             Battle b = Started();
-            for (int guard = 0; guard < 50 && b.Outcome == Outcome.None; guard++)
+            for (int turn = 0; turn < 50 && b.Outcome == Outcome.None; turn++)
             {
-                if (b.CanUse(Move.Spell)) { b.Play(Move.Spell); continue; }
-                int weakest = -1;
-                for (int i = 0; i < b.Fighters.Length; i++)
-                    if (b.CanUse(Move.Attack, i) && (weakest < 0 || b.Fighters[i].Hp < b.Fighters[weakest].Hp))
-                        weakest = i;
-                b.Play(Move.Attack, weakest);
+                PlayGreedy(b, out Move move, out int target);
+                b.Play(move, target);
             }
             Assert.AreEqual(Outcome.Won, b.Outcome);
             Assert.IsFalse(b.IsPlayerTurn);

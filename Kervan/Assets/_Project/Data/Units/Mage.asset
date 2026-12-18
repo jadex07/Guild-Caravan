@@ -18,3 +18,4 @@ MonoBehaviour:
   power: 7
   speed: 4
   special: 2
+  reach: 1

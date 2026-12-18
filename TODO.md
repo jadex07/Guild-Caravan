@@ -27,7 +27,11 @@ Update'te çöp yok, veri ScriptableObject'te, testsiz merge yok, her koleksiyon
 
 - [x] **Sprint 1 – Skeleton:** `ArrayStack`, `RingQueue` + testler, haritada şehre tıklayınca kervan gider
   - [x] Ek: Boot + kalıcı GameState, Han ↔ Harita ↔ Şehir geçişleri, HUD, karakter birleştirme
-- [ ] **Sprint 2 – Caravan Chain:** `DoublyLinkedList` (`SplitAfter`, `Concat`, `Reverse`) → `CaravanChain`, diziliş ekranı
+- [x] **Sprint 2 – Caravan Chain:** `DoublyLinkedList` (`SplitAfter`, `Concat`, `Reverse`) → `CaravanChain`, diziliş ekranı
+  - [x] `DoublyLinkedList<T>` + testler + Big-O notu
+  - [x] Savaşta diziliş: her taraf bir `CaravanChain`; yakın dövüş sadece ön saftan ön safa, menzilli karşısındakine (yoksa en sondakine); **Yer Değiştir** hamlesi (yanındaki dostla); ölen sıradan çıkar, sıra öne kayar; Zaman Rünü dizilişi de geri sarar
+  - [x] Savaş öncesi diziliş aşaması: dosta tıkla seç, Q böl-birleştir (`SplitAfter` + `Concat`), R ters çevir (`Reverse`), iki dosta tıkla yer değiştir, Savaşa Başla
+  - [ ] (İsteğe bağlı) Dizilişi `GameState`'te tutup sonraki savaşlara taşımak
 - [ ] **Sprint 3 – Inn & Encounters:** `InnQueue` (RingQueue), `ObjectPool`, sol üst görev tablosu, yol olayları (pusu: kaç/savaş, mağara)
   - [x] Temel sıra tabanlı savaş: `TurnQueue` (RingQueue + insertion sort), `Game.Simulation`, `UnitData`/`EncounterData` asset'leri
   - [ ] Haritadaki geçici "Test Savaşı" butonu pusular gelince kalkacak
