@@ -355,6 +355,7 @@ namespace Game.Tests.PlayMode
                 Assert.AreEqual(Outcome.Won, view.Battle.Outcome);
                 Assert.IsTrue(view.MoreRooms);
                 yield return Snap("12_cave_room1_won");
+                int[] wounds = Hps(view.Battle);
                 view.NextRoom();
 
                 end = Time.realtimeSinceStartup + 20f;
@@ -367,6 +368,9 @@ namespace Game.Tests.PlayMode
                 yield return null;
                 Assert.AreEqual(1, state.CaveRoom);
                 Assert.AreEqual("İmp", next.Battle.Fighters[5].Name, "room two: the goblins' guard");
+                for (int i = 0; i < 3; i++)
+                    Assert.AreEqual(Mathf.Max(1, wounds[i]), next.Battle.Fighters[i].Hp, "the party carries its wounds into room two");
+                yield return Snap("12b_cave_room2");
                 yield return AutoPlay(next);
                 Assert.AreEqual(Outcome.Won, next.Battle.Outcome);
                 Assert.IsFalse(next.MoreRooms);
@@ -495,6 +499,9 @@ namespace Game.Tests.PlayMode
             yield return VipRun(state);
             yield return Press();
             yield return WaitForScene(SceneNames.WorldMap);
+            Assert.IsTrue(Object.FindAnyObjectByType<WorldMapInput>().TravelTo(WorldMapInput.FindCity("Tuzla")));
+            yield return null;
+            yield return Snap("21a_vip_storm_warning");
             state.QuestTravelled = state.Inn.Active.Deadline + 1;
             Assert.IsTrue(state.CheckLost());
             yield return Snap("21_blood_moon");

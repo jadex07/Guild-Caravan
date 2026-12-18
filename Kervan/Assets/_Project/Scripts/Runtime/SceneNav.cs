@@ -60,7 +60,7 @@ namespace Game.Runtime
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1600f, 900f);
 
-            Image statusBg = Panel(canvasGo.transform, "Status", new Vector2(0f, 1f), new Vector2(16f, -16f), new Vector2(560f, 48f));
+            Image statusBg = Panel(canvasGo.transform, "Status", new Vector2(0f, 1f), new Vector2(16f, -16f), new Vector2(BoardWidth, 48f));
             status = Label(statusBg.transform, font, 22, TextAnchor.MiddleLeft);
 
             Image buttonBg = Panel(canvasGo.transform, "NavButton", new Vector2(0.5f, 0f), new Vector2(-170f, 32f), new Vector2(340f, 64f));
@@ -68,7 +68,7 @@ namespace Game.Runtime
             button.onClick.AddListener(Go);
             buttonText = Label(buttonBg.transform, font, 26, TextAnchor.MiddleCenter);
 
-            Image boardBg = Panel(canvasGo.transform, "Quests", new Vector2(0f, 1f), new Vector2(16f, -72f), new Vector2(560f, 150f));
+            Image boardBg = Panel(canvasGo.transform, "Quests", new Vector2(0f, 1f), new Vector2(16f, -72f), new Vector2(BoardWidth, 150f));
             board = boardBg.gameObject;
             boardText = Label(boardBg.transform, font, 20, TextAnchor.UpperLeft);
             var brt = (RectTransform)boardText.transform;
@@ -256,6 +256,7 @@ namespace Game.Runtime
                 + "Harita: bir şehre tıkla, kervan yola çıkar. Yolda pusu: Kaç ya da Savaş.\n"
                 + "Han: \"Görevi Al\" sıradaki görevi kervana katar; hedefe varınca altın.\n"
                 + "Kazan: VIP elçiyi Kanlı Ay dolmadan teslim et. Kaybet: Lider Şövalye düşer ya da 3 vagon da gider.\n"
+                + "    Çok duraklı rotada fırtına çıkar ve yol uzar: elçiyi şehir şehir götür.\n"
                 + "Şehir: Tab → Lonca Pazarı; sütun başlığına tıkla sırala, Sat ile ganimeti sat.\n"
                 + "Diziliş: dosta tıkla seç · Q arkasından böl, öne al · R ters çevir ·\n"
                 + "    başka dosta tıkla yer değiştir · Otomatik Diz · Ctrl+Z geri al · Ctrl+Y yinele\n"
@@ -357,11 +358,14 @@ namespace Game.Runtime
                     text += "\n  (kimse yok)";
             }
             boardText.text = text;
-            ((RectTransform)board.transform).sizeDelta = new Vector2(560f, atInn ? 150f : 44f);
+            ((RectTransform)board.transform).sizeDelta = new Vector2(BoardWidth, atInn ? 150f : 44f);
         }
 
         private static string Describe(Quest q) => (q.Vip ? "[VIP] " : "") + q.Title + " → " + q.Destination + "  (+" + q.Reward + " altın"
             + (q.Deadline > 0 ? ", Kanlı Ay: " + q.Deadline + " birim" : "") + ")";
+
+        // Wide enough for the VIP line with its Blood Moon note on one line.
+        private const float BoardWidth = 690f;
 
         internal static Image Panel(Transform parent, string name, Vector2 anchor, Vector2 pos, Vector2 size)
         {
@@ -373,7 +377,7 @@ namespace Game.Runtime
             rt.anchoredPosition = pos;
             rt.sizeDelta = size;
             Image img = go.GetComponent<Image>();
-            img.color = new Color(0.08f, 0.06f, 0.05f, 0.75f);
+            img.color = new Color(0.08f, 0.06f, 0.05f, 0.85f);
             return img;
         }
 
