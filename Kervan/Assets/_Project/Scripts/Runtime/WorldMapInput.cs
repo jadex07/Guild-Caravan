@@ -19,6 +19,12 @@ namespace Game.Runtime
         public Camera cam;
         public CaravanMover caravan;
 
+        /// <summary>The walking caravan behind <see cref="caravan"/>. Set by the scene builder.</summary>
+        public CaravanTrain train;
+
+        /// <summary>World metres per unit of game distance: the map is drawn this much bigger than the road costs.</summary>
+        public const float MapScale = 2f;
+
         /// <summary>The fight a road ambush starts. Set by the scene builder.</summary>
         public EncounterData ambush;
 
@@ -48,6 +54,7 @@ namespace Game.Runtime
         private float noticeUntil;
         private string routeNote;
         private int shownLeft = int.MinValue;
+        private RectTransform[] cityNames = new RectTransform[0];
 
         public bool AmbushShown => choices != null && choices.activeSelf && prompt.activeSelf && !caveAsk;
         public bool CaveShown => choices != null && choices.activeSelf && prompt.activeSelf && caveAsk;
@@ -79,7 +86,7 @@ namespace Game.Runtime
                 {
                     int a = map.IndexOf(r.a), b = map.IndexOf(r.b);
                     if (a >= 0 && b >= 0)
-                        map.AddRoad(a, b, Flat(cities[a].transform.position - cities[b].transform.position).magnitude);
+                        map.AddRoad(a, b, Flat(cities[a].transform.position - cities[b].transform.position).magnitude / MapScale);
                 }
             int storm = GameState.Instance.StormRoad;
             if (storm >= 0 && storm < map.RoadCount)
@@ -95,6 +102,8 @@ namespace Game.Runtime
                 // Back from an ambush fight: carry on from where it struck, towards the city it was driving to.
                 caravan.Teleport(state.TripAt);
                 City dest = FindCity(state.TripTo), next = FindCity(state.TripNext);
+                if (next != null && train != null)
+                    train.Seed(state.TripAt - next.transform.position); // the road it came along lies behind it
                 state.TripTo = null;
                 if (dest != null && next != null)
                 {
@@ -108,7 +117,37 @@ namespace Game.Runtime
             }
             City here = FindCity(state.CurrentCity);
             if (here != null && caravan != null)
+            {
                 caravan.Teleport(here.transform.position);
+                if (train != null)
+                    train.Seed(OutOf(here)); // wait in town lined up along a road out of it
+            }
+        }
+
+        /// <summary>The way along the first road out of <paramref name="city"/>.</summary>
+        private Vector3 OutOf(City city)
+        {
+            int at = map.IndexOf(city.cityName);
+            for (int r = 0; roads != null && r < roads.roads.Length; r++)
+            {
+                RoadData.Road road = roads.roads[r];
+                string other = road.a == city.cityName ? road.b : road.b == city.cityName ? road.a : null;
+                City o = other != null ? FindCity(other) : null;
+                if (at >= 0 && o != null)
+                    return o.transform.position - city.transform.position;
+            }
+            return Vector3.back;
+        }
+
+        private void LateUpdate()
+        {
+            // The camera follows the caravan on the road, so the names move with the cities.
+            for (int i = 0; i < cityNames.Length && cam != null; i++)
+            {
+                Vector3 vp = cam.WorldToViewportPoint(cities[i].transform.position);
+                cityNames[i].gameObject.SetActive(vp.z > 0f);
+                cityNames[i].anchorMin = cityNames[i].anchorMax = new Vector2(vp.x, vp.y);
+            }
         }
 
         private void Update()
@@ -142,7 +181,7 @@ namespace Game.Runtime
         {
             GameState state = GameState.Instance;
             Vector3 pos = caravan.transform.position;
-            float step = Flat(pos - lastPos).magnitude;
+            float step = Flat(pos - lastPos).magnitude / MapScale;
             travelled += step;
             lastPos = pos;
             if (state.Inn.Active != null)
@@ -335,9 +374,9 @@ namespace Game.Runtime
         {
             int n = route.Length - leg + 1;
             routeLine.positionCount = n;
-            routeLine.SetPosition(0, caravan.transform.position + Vector3.up * 0.6f);
+            routeLine.SetPosition(0, caravan.transform.position + Vector3.up * 0.15f);
             for (int i = leg; i < route.Length; i++)
-                routeLine.SetPosition(i - leg + 1, cities[route[i]].transform.position + Vector3.up * 0.6f);
+                routeLine.SetPosition(i - leg + 1, cities[route[i]].transform.position + Vector3.up * 0.15f);
         }
 
         private string Names(int[] path, int start)
@@ -437,15 +476,18 @@ namespace Game.Runtime
             routePanel.SetActive(false);
         }
 
-        /// <summary>Each city's name under it. The map camera does not move, so the anchors are worked out once.</summary>
+        /// <summary>Each city's name under it; <see cref="LateUpdate"/> keeps them under their cities as the camera moves.</summary>
         private void MakeCityNames(Transform canvas, Font font)
         {
             if (cam == null)
                 return;
-            foreach (City c in cities)
+            cityNames = new RectTransform[cities.Length];
+            for (int i = 0; i < cities.Length; i++)
             {
+                City c = cities[i];
                 Vector3 vp = cam.WorldToViewportPoint(c.transform.position);
                 Text t = SceneNav.Label(canvas, font, 24, TextAnchor.MiddleCenter);
+                cityNames[i] = (RectTransform)t.transform;
                 var rt = (RectTransform)t.transform;
                 rt.anchorMin = rt.anchorMax = new Vector2(vp.x, vp.y);
                 rt.sizeDelta = new Vector2(240f, 34f);

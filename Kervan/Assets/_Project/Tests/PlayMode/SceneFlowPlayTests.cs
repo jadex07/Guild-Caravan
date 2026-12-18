@@ -95,9 +95,14 @@ namespace Game.Tests.PlayMode
             var input = Object.FindAnyObjectByType<WorldMapInput>();
             City kumkale = WorldMapInput.FindCity("Kumkale");
             Assert.IsNotNull(kumkale);
-            input.caravan.speed = 200f;
+            var train = Object.FindAnyObjectByType<CaravanTrain>();
+            Assert.AreEqual(Verdict.StartCargo, train.Wagons, "one goblin-drawn wagon per cargo wagon");
+            StringAssert.StartsWith(input.ambush.party[0].displayName + " > ", train.Order, "the party marches in its formation order");
             Assert.IsTrue(input.TravelTo(kumkale));
             Assert.IsFalse(input.TravelTo(WorldMapInput.FindCity("Tuzla")), "clicks are ignored while travelling");
+            yield return new WaitForSecondsRealtime(2.5f); // real speed: the camera comes down and follows the march
+            yield return Snap("2_march");
+            input.caravan.speed = 200f;
 
             float end = Time.realtimeSinceStartup + 10f;
             while (!input.AmbushShown && Time.realtimeSinceStartup < end)
@@ -110,6 +115,8 @@ namespace Game.Tests.PlayMode
             input.Flee();
             Assert.AreEqual(gold - loss, GameState.Instance.Gold);
             Assert.AreEqual(Verdict.StartCargo - 1, GameState.Instance.Cargo, "a wagon is left behind");
+            yield return null;
+            Assert.AreEqual(Verdict.StartCargo - 1, train.Wagons, "the lost wagon is split off the end of the chain");
 
             end = Time.realtimeSinceStartup + 10f;
             while (GameState.Instance.CurrentCity != "Kumkale" && Time.realtimeSinceStartup < end)

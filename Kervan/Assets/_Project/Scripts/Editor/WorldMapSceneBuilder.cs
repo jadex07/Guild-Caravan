@@ -1,5 +1,7 @@
 using Game.Runtime;
+using System.Collections.Generic;
 using UnityEditor;
+using UnityEditor.Animations;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -12,11 +14,12 @@ namespace Game.Editor
 
         private static readonly (string name, Vector3 pos, int houses)[] Cities =
         {
-            (SceneNames.HomeCity, new Vector3(0f, 0f, 0f), 2),
-            ("Kumkale", new Vector3(-30f, 0f, -22f), 3),
-            ("Demirgecit", new Vector3(28f, 0f, -18f), 3),
-            ("Yesilvadi", new Vector3(-24f, 0f, 26f), 4),
-            ("Tuzla", new Vector3(32f, 0f, 24f), 3)
+            // Road costs are these distances / MapScale, so the map can grow without changing the game's numbers.
+            (SceneNames.HomeCity, new Vector3(0f, 0f, 0f) * WorldMapInput.MapScale, 2),
+            ("Kumkale", new Vector3(-30f, 0f, -22f) * WorldMapInput.MapScale, 3),
+            ("Demirgecit", new Vector3(28f, 0f, -18f) * WorldMapInput.MapScale, 3),
+            ("Yesilvadi", new Vector3(-24f, 0f, 26f) * WorldMapInput.MapScale, 4),
+            ("Tuzla", new Vector3(32f, 0f, 24f) * WorldMapInput.MapScale, 3)
         };
 
         /// <summary>The road network: no road between Han and Tuzla, so Tuzla has two ways in.</summary>
@@ -49,20 +52,15 @@ namespace Game.Editor
             AssetUtil.Spawn(AssetUtil.Nature + "Rock_Medium_3.fbx", group, at + side * 1.3f - Vector3.forward * 1.6f, Quaternion.Euler(0f, 250f, 0f), 2f);
         }
 
-        private static readonly string[] Trees = { "CommonTree_1.fbx", "CommonTree_2.fbx", "CommonTree_3.fbx", "Pine_1.fbx", "Pine_2.fbx", "Pine_3.fbx" };
         private static readonly string[] Rocks = { "Rock_Medium_1.fbx", "Rock_Medium_2.fbx", "Rock_Medium_3.fbx" };
 
         [MenuItem("Kervan/Dunya Haritasini Kur")]
         public static void Build()
         {
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            AssetUtil.Sun(new Vector3(50f, -30f, 0f), new Color(1f, 0.95f, 0.85f), 1.2f);
+            AssetUtil.Sun(new Vector3(38f, -40f, 0f), new Color(1f, 0.95f, 0.85f), 1.3f); // low enough for the hills to cast shade
 
-            GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
-            ground.name = "Ground";
-            // 300 m: wider than the camera frustum so no void shows past the edges.
-            ground.transform.localScale = new Vector3(30f, 1f, 30f);
-            ground.GetComponent<Renderer>().sharedMaterial = AssetUtil.ColorMaterial("Assets/_Project/Art/Materials/MapGround.mat", new Color(0.62f, 0.66f, 0.42f));
+            BuildTerrain(AssetUtil.Group("Ground"));
 
             string[] housePaths = BuildingPrefabs.Paths;
             Transform cityGroup = AssetUtil.Group("Cities");
@@ -72,23 +70,41 @@ namespace Game.Editor
             Scatter(AssetUtil.Group("Nature"));
             RoadData roadData = BuildRoads(AssetUtil.Group("Roads"));
 
+            // The caravan: an invisible head that drives the roads, and the train of people and wagons behind it.
             var caravanGo = new GameObject("Caravan");
             caravanGo.transform.position = Cities[0].pos;
             CaravanMover mover = caravanGo.AddComponent<CaravanMover>();
-            // The wagon model's body trails behind its origin (-Z); shift it so the caravan pivot is its centre.
-            AssetUtil.Spawn(AssetUtil.Village + "Prop_Wagon.fbx", caravanGo.transform, new Vector3(0f, 0f, 2.3f), Quaternion.identity, 2f);
+            mover.speed = 9f;
+            EncounterData ambush = AssetDatabase.LoadAssetAtPath<EncounterData>("Assets/_Project/Data/Encounters/TestAmbush.asset");
+            CaravanTrain train = new GameObject("CaravanTrain").AddComponent<CaravanTrain>();
+            train.head = mover;
+            train.party = ambush;
+            train.wagon = AssetUtil.Model(AssetUtil.Village + "Prop_Wagon.fbx");
+            train.puller = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/Units/Goblin.prefab");
+            train.march = MarchController();
 
             var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
-            camGo.transform.SetPositionAndRotation(new Vector3(0f, 85f, -62f), Quaternion.Euler(58f, 0f, 0f));
+            camGo.transform.SetPositionAndRotation(new Vector3(2f, 120f, -130f), Quaternion.Euler(42f, 0f, 0f)); // the edge mountains form the skyline
             Camera cam = camGo.AddComponent<Camera>();
-            cam.fieldOfView = 40f;
+            cam.fieldOfView = 45f;
             cam.nearClipPlane = 1f;
-            cam.farClipPlane = 400f;
+            cam.farClipPlane = 600f;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = Haze;
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = Haze;
+            RenderSettings.fogStartDistance = 220f;
+            RenderSettings.fogEndDistance = 430f;
 
             WorldMapInput input = new GameObject("WorldMap").AddComponent<WorldMapInput>();
             input.cam = cam;
             input.caravan = mover;
-            input.ambush = AssetDatabase.LoadAssetAtPath<EncounterData>("Assets/_Project/Data/Encounters/TestAmbush.asset");
+            input.train = train;
+            input.ambush = ambush;
+            MapCamera follow = camGo.AddComponent<MapCamera>();
+            follow.input = input;
+            follow.target = caravanGo.transform;
             input.roads = roadData;
             input.cave = AssetDatabase.LoadAssetAtPath<CaveData>("Assets/_Project/Data/Caves/GoblinCave.asset");
             CaveMarker(input.cave);
@@ -98,7 +114,7 @@ namespace Game.Editor
             routeMat.shader = Shader.Find("Universal Render Pipeline/Unlit");
             routeMat.SetColor("_BaseColor", new Color(1f, 0.82f, 0.25f));
             line.sharedMaterial = routeMat;
-            line.widthMultiplier = 0.9f;
+            line.widthMultiplier = 0.5f; // on the ground, under the marching feet
             line.positionCount = 0;
             line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             input.routeLine = line;
@@ -106,7 +122,7 @@ namespace Game.Editor
             EditorSceneManager.SaveScene(scene, ScenePath);
         }
 
-        /// <summary>Saves the road asset and lays a dirt strip along each road.</summary>
+        /// <summary>Saves the road asset; the roads themselves are painted on the terrain.</summary>
         private static RoadData BuildRoads(Transform parent)
         {
             const string path = "Assets/_Project/Data/Map/Roads.asset";
@@ -118,19 +134,8 @@ namespace Game.Editor
                 AssetDatabase.CreateAsset(data, path);
             }
             data.roads = new RoadData.Road[Roads.Length];
-            Material dirt = AssetUtil.ColorMaterial("Assets/_Project/Art/Materials/MapRoad.mat", new Color(0.55f, 0.45f, 0.3f));
             for (int i = 0; i < Roads.Length; i++)
-            {
                 data.roads[i] = new RoadData.Road { a = Roads[i].a, b = Roads[i].b };
-                Vector3 a = CityPos(Roads[i].a), b = CityPos(Roads[i].b);
-                GameObject strip = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                strip.name = "Road_" + Roads[i].a + "_" + Roads[i].b;
-                Object.DestroyImmediate(strip.GetComponent<Collider>());
-                strip.transform.SetParent(parent, false);
-                strip.transform.SetPositionAndRotation((a + b) * 0.5f + Vector3.up * 0.02f, Quaternion.LookRotation(b - a));
-                strip.transform.localScale = new Vector3(2.2f, 0.04f, Vector3.Distance(a, b));
-                strip.GetComponent<Renderer>().sharedMaterial = dirt;
-            }
             EditorUtility.SetDirty(data);
             return data;
         }
@@ -149,49 +154,202 @@ namespace Game.Editor
             root.position = pos;
             root.gameObject.AddComponent<City>().cityName = name;
             BoxCollider col = root.gameObject.AddComponent<BoxCollider>();
-            col.center = new Vector3(0f, 3f, 0f);
-            col.size = new Vector3(14f, 6f, 14f);
+            col.center = new Vector3(0f, 4f, 0f);
+            col.size = new Vector3(24f, 8f, 24f);
 
             var rng = new System.Random(seed * 7919 + 13);
             for (int h = 0; h < houses; h++)
             {
                 float angle = h * Mathf.PI * 2f / houses + (float)rng.NextDouble() * 0.6f;
-                Vector3 offset = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * 4.5f;
+                Vector3 offset = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * 4.5f * WorldMapInput.MapScale;
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(housePaths[rng.Next(housePaths.Length)]);
                 var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, root);
                 go.transform.SetLocalPositionAndRotation(offset, Quaternion.Euler(0f, rng.Next(4) * 90f, 0f));
             }
         }
 
+        private static readonly Color Haze = new Color(0.74f, 0.80f, 0.84f);
+        private const float Half = 180f, Peak = 90f;
+        private const string TerrainDir = "Assets/_Project/Art/Terrain/";
+
+        /// <summary>Metres from the nearest road, or from the edge of a town's 14 m plot.</summary>
+        private static float Clearance(float x, float z)
+        {
+            var p = new Vector3(x, 0f, z);
+            float best = float.MaxValue;
+            foreach (var c in Cities)
+                best = Mathf.Min(best, Vector3.Distance(p, c.pos) - 14f);
+            foreach (var r in Roads)
+                best = Mathf.Min(best, DistToSegment(p, CityPos(r.a), CityPos(r.b)));
+            return best;
+        }
+
+        private static float Blob(float x, float z, float cx, float cz, float sigma)
+            => Mathf.Exp(-((x - cx) * (x - cx) + (z - cz) * (z - cz)) / (2f * sigma * sigma));
+
+        /// <summary>
+        /// Ground height: flat along the roads and in the towns; rolling hills elsewhere; a mountain between Han and
+        /// Tuzla (why no road joins them), dunes by Kumkale, hills in the south and a ring of mountains round the edge.
+        /// </summary>
+        private static float Height(float x, float z)
+        {
+            float mask = Mathf.SmoothStep(0f, 1f, (Clearance(x, z) - 3f) / 16f);
+            float hills = Mathf.PerlinNoise(x * 0.025f + 7f, z * 0.025f + 7f) * 5f;
+            float massif = 46f * Blob(x, z, 26f, 18f, 13f) * (0.75f + 0.5f * Mathf.PerlinNoise(x * 0.08f, z * 0.08f));
+            float dunes = 8f * Blob(x, z, -36f, 3f, 9f);
+            float south = 16f * Blob(x, z, 0f, -58f, 16f);
+            float r = new Vector2(x / 100f, z / 86f).magnitude;
+            float rim = 75f * Mathf.SmoothStep(0f, 1f, (r - 1f) / 0.45f) * (0.6f + 0.6f * Mathf.PerlinNoise(x * 0.04f + 50f, z * 0.04f + 50f));
+            return mask * (hills + massif + dunes + south + rim);
+        }
+
+        /// <summary>Which town's land a spot belongs to: the nearest one.</summary>
+        private static int Region(float x, float z)
+        {
+            int best = 0;
+            for (int i = 1; i < Cities.Length; i++)
+                if (Vector2.Distance(new Vector2(x, z), new Vector2(Cities[i].pos.x, Cities[i].pos.z)) < Vector2.Distance(new Vector2(x, z), new Vector2(Cities[best].pos.x, Cities[best].pos.z)))
+                    best = i;
+            return best;
+        }
+
+        /// <summary>
+        /// The ground: <see cref="Height"/> as a terrain, painted with each town's own ground (the layers the city
+        /// scenes use, only read here), rock on the heights and dirt on the roads.
+        /// </summary>
+        private static void BuildTerrain(Transform parent)
+        {
+            AssetUtil.EnsureFolder(TerrainDir + "Map");
+            var layers = new List<TerrainLayer> { InnSceneBuilder.Layer(TerrainDir + "Map/Grass.terrainlayer", new Color(0.42f, 0.55f, 0.28f), 8f) };
+            int[] townLayer = new int[Cities.Length];
+            for (int i = 0; i < Cities.Length; i++)
+            {
+                TerrainLayer own = AssetDatabase.LoadAssetAtPath<TerrainLayer>(TerrainDir + "City/" + Cities[i].name + "_Ground.terrainlayer");
+                townLayer[i] = own != null ? layers.Count : 0;
+                if (own != null)
+                    layers.Add(own);
+            }
+            int rock = Cities.Length - 1;
+            for (int i = 0; i < Cities.Length; i++)
+                if (Cities[i].name == "Demirgecit")
+                    rock = townLayer[i];
+            int road = layers.Count;
+            layers.Add(InnSceneBuilder.Layer(TerrainDir + "Map/Road.terrainlayer", new Color(0.56f, 0.45f, 0.30f), 4f));
+
+            const int res = 257;
+            float size = Half * 2f;
+            var data = new TerrainData { heightmapResolution = res, alphamapResolution = 256 };
+            data.size = new Vector3(size, Peak, size);
+            data.terrainLayers = layers.ToArray();
+            var heights = new float[res, res];
+            for (int y = 0; y < res; y++)
+                for (int x = 0; x < res; x++)
+                    heights[y, x] = Mathf.Clamp01(Height(x / (res - 1f) * size - Half, y / (res - 1f) * size - Half) / Peak);
+            data.SetHeights(0, 0, heights);
+
+            int ar = data.alphamapResolution;
+            var alpha = new float[ar, ar, layers.Count];
+            var w = new float[layers.Count];
+            for (int y = 0; y < ar; y++)
+                for (int x = 0; x < ar; x++)
+                {
+                    float px = x / (ar - 1f) * size - Half, pz = y / (ar - 1f) * size - Half;
+                    System.Array.Clear(w, 0, w.Length);
+                    w[0] = 0.3f;
+                    for (int i = 0; i < Cities.Length; i++)
+                        w[townLayer[i]] += Blob(px, pz, Cities[i].pos.x, Cities[i].pos.z, 26f);
+                    w[rock] += 2f * Mathf.SmoothStep(0f, 1f, (Height(px, pz) - 10f) / 14f);
+                    float dirt = 1f - Mathf.SmoothStep(0f, 1f, (Clearance(px, pz) + 14f - 8f) / 4f); // town squares
+                    var p = new Vector3(px, 0f, pz);
+                    foreach (var r in Roads)
+                        dirt = Mathf.Max(dirt, 1f - Mathf.SmoothStep(0f, 1f, (DistToSegment(p, CityPos(r.a), CityPos(r.b)) - 2.2f) / 1.8f));
+                    float sum = 0f;
+                    for (int l = 0; l < road; l++)
+                        sum += w[l];
+                    for (int l = 0; l < road; l++)
+                        alpha[y, x, l] = (1f - dirt) * w[l] / sum;
+                    alpha[y, x, road] = dirt;
+                }
+            data.SetAlphamaps(0, 0, alpha);
+
+            string path = TerrainDir + "Map/MapTerrain.asset";
+            AssetDatabase.DeleteAsset(path);
+            AssetDatabase.CreateAsset(data, path);
+            foreach (Texture2D splat in data.alphamapTextures)
+                if (!AssetDatabase.Contains(splat))
+                    AssetDatabase.AddObjectToAsset(splat, data);
+            data.SetAlphamaps(0, 0, alpha); // again: with more than one splat texture the first write does not survive the save
+            EditorUtility.SetDirty(data);
+            AssetDatabase.SaveAssets();
+            GameObject go = Terrain.CreateTerrainGameObject(data);
+            go.name = "Terrain";
+            go.transform.SetParent(parent, false);
+            go.transform.position = new Vector3(-Half, -0.05f, -Half);
+            var t = go.GetComponent<Terrain>();
+            if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline != null)
+                t.materialTemplate = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline.defaultTerrainMaterial;
+        }
+
+        // What grows in each town's land (same order as Cities): Han, Kumkale, Demirgecit, Yesilvadi, Tuzla.
+        private static readonly string[][] RegionTrees =
+        {
+            new[] { "CommonTree_1.fbx", "CommonTree_2.fbx", "CommonTree_3.fbx", "Pine_1.fbx", "Pine_2.fbx" },
+            new[] { "DeadTree_1.fbx", "DeadTree_2.fbx", "DeadTree_3.fbx", "DeadTree_4.fbx" },
+            new[] { "Pine_1.fbx", "Pine_2.fbx", "Pine_3.fbx", "Pine_4.fbx", "Pine_5.fbx" },
+            new[] { "CommonTree_1.fbx", "CommonTree_2.fbx", "CommonTree_3.fbx", "CommonTree_4.fbx", "CommonTree_5.fbx", "Bush_Common_Flowers.fbx", "Bush_Common.fbx" },
+            new[] { "Pine_3.fbx", "Pine_4.fbx", "Pine_5.fbx" }
+        };
+        private static readonly float[] RegionDensity = { 0.8f, 0.3f, 0.75f, 1f, 0.45f };
+        private static readonly float[] RegionRocks = { 0.08f, 0.3f, 0.35f, 0.05f, 0.25f };
+
+        /// <summary>Trees and rocks by region and height, kept off the roads and the towns.</summary>
         private static void Scatter(Transform parent)
         {
             var rng = new System.Random(42);
             int placed = 0;
-            for (int attempt = 0; attempt < 2000 && placed < 260; attempt++)
+            for (int attempt = 0; attempt < 12000 && placed < 950; attempt++)
             {
-                var p = new Vector3((float)rng.NextDouble() * 160f - 80f, 0f, (float)rng.NextDouble() * 120f - 60f);
-                if (!Clear(p))
+                float x = (float)rng.NextDouble() * 300f - 150f, z = (float)rng.NextDouble() * 270f - 120f;
+                if (Clearance(x, z) < 5f)
                     continue;
-                bool rock = rng.NextDouble() < 0.12;
-                string path = AssetUtil.Nature + (rock ? Rocks[rng.Next(Rocks.Length)] : Trees[rng.Next(Trees.Length)]);
-                float scale = rock ? 1f + (float)rng.NextDouble() * 1.2f : 1.2f + (float)rng.NextDouble() * 0.8f;
-                AssetUtil.Spawn(path, parent, p, Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f), scale);
+                float h = Height(x, z);
+                int region = Region(x, z);
+                if (h < 10f && rng.NextDouble() > RegionDensity[region])
+                    continue;
+                bool rock = h > 30f ? rng.NextDouble() < 0.5 : rng.NextDouble() < (h > 12f ? 0.25 : RegionRocks[region]);
+                if (h > 30f && !rock && rng.NextDouble() < 0.6)
+                    continue; // bare tops
+                string[] trees = h > 12f ? RegionTrees[2] : RegionTrees[region];
+                string path = AssetUtil.Nature + (rock ? Rocks[rng.Next(Rocks.Length)] : trees[rng.Next(trees.Length)]);
+                float scale = rock ? (h > 12f ? 2f + (float)rng.NextDouble() * 2.5f : 1f + (float)rng.NextDouble() * 1.2f) : 1.4f + (float)rng.NextDouble() * 0.9f;
+                AssetUtil.Spawn(path, parent, new Vector3(x, h - 0.1f, z), Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f), scale);
                 placed++;
             }
         }
 
-        /// <summary>Keeps trees off city plots and off the straight routes the caravan drives.</summary>
-        private static bool Clear(Vector3 p)
+        /// <summary>Idle while waiting, walking while the caravan drives; used by everyone in the caravan.</summary>
+        private static AnimatorController MarchController()
         {
-            for (int i = 0; i < Cities.Length; i++)
-            {
-                if ((p - Cities[i].pos).sqrMagnitude < 11f * 11f)
-                    return false;
-                for (int j = i + 1; j < Cities.Length; j++)
-                    if (DistToSegment(p, Cities[i].pos, Cities[j].pos) < 4f)
-                        return false;
-            }
-            return true;
+            const string path = "Assets/_Project/Art/Generated/March.controller", anims = "Assets/ThirdParty/Quaternius/Animations/UAL1_Standard.fbx";
+            AssetDatabase.DeleteAsset(path);
+            AnimatorController c = AnimatorController.CreateAnimatorControllerAtPath(path);
+            c.AddParameter("Moving", AnimatorControllerParameterType.Bool);
+            AnimatorStateMachine sm = c.layers[0].stateMachine;
+            AnimatorState idle = sm.AddState("Idle");
+            idle.motion = AssetUtil.Clip(anims, "Idle_Loop");
+            AnimatorState walk = sm.AddState("Walk");
+            walk.motion = AssetUtil.Clip(anims, "Walk_Loop");
+            walk.speed = 1.8f;
+            sm.defaultState = idle;
+            AnimatorStateTransition go = idle.AddTransition(walk);
+            go.AddCondition(AnimatorConditionMode.If, 0f, "Moving");
+            go.hasExitTime = false;
+            go.duration = 0.15f;
+            AnimatorStateTransition stop = walk.AddTransition(idle);
+            stop.AddCondition(AnimatorConditionMode.IfNot, 0f, "Moving");
+            stop.hasExitTime = false;
+            stop.duration = 0.2f;
+            return c;
         }
 
         private static float DistToSegment(Vector3 p, Vector3 a, Vector3 b)
