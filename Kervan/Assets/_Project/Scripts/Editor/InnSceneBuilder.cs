@@ -10,16 +10,16 @@ namespace Game.Editor
 {
     public static class InnSceneBuilder
     {
-        private const string VDir = "Assets/ThirdParty/Quaternius/Village/Models/", NDir = "Assets/ThirdParty/Quaternius/Nature/Models/", PDir = "Assets/ThirdParty/Quaternius/Props/Models/";
+        internal const string VDir = "Assets/ThirdParty/Quaternius/Village/Models/", NDir = "Assets/ThirdParty/Quaternius/Nature/Models/", PDir = "Assets/ThirdParty/Quaternius/Props/Models/";
         private const string ScenePath = "Assets/_Project/Scenes/Inn.unity", NoiseTexPath = "Assets/ThirdParty/Quaternius/Village/Textures/T_Noise_Terrain.png";
         private const string TerrainDataPath = "Assets/_Project/Art/Terrain/InnTerrain.asset", GrassLayerPath = "Assets/_Project/Art/Terrain/Grass.terrainlayer", DirtLayerPath = "Assets/_Project/Art/Terrain/Dirt.terrainlayer";
         private const float MapHalf = 60f, HillAmp = 1.5f;
         private static Terrain terrain;
 
-        private static readonly string[] Trees = { "CommonTree_1.fbx", "CommonTree_2.fbx", "CommonTree_3.fbx", "CommonTree_4.fbx", "CommonTree_5.fbx", "Pine_1.fbx", "Pine_2.fbx", "Pine_3.fbx", "Pine_4.fbx", "Pine_5.fbx", "DeadTree_1.fbx", "DeadTree_2.fbx" }; // TwistedTree skipped: red leaves
-        private static readonly string[] Bushes = { "Fern_1.fbx", "Plant_1_Big.fbx", "Plant_7_Big.fbx", "Bush_Common_Flowers.fbx" }, Rocks = { "Rock_Medium_1.fbx", "Rock_Medium_2.fbx", "Rock_Medium_3.fbx" };
-        private static readonly string[] Grass = { "Grass_Common_Short.fbx", "Grass_Common_Tall.fbx", "Grass_Wispy_Short.fbx" }, Flowers = { "Flower_3_Group.fbx", "Flower_3_Single.fbx", "Flower_4_Group.fbx", "Clover_1.fbx" };
-        private static readonly string[] RoadPieces = { "RockPath_Round_Wide.fbx", "RockPath_Square_Wide.fbx", "RockPath_Round_Thin.fbx", "RockPath_Round_Small_1.fbx", "RockPath_Round_Small_2.fbx" };
+        internal static readonly string[] Trees = { "CommonTree_1.fbx", "CommonTree_2.fbx", "CommonTree_3.fbx", "CommonTree_4.fbx", "CommonTree_5.fbx", "Pine_1.fbx", "Pine_2.fbx", "Pine_3.fbx", "Pine_4.fbx", "Pine_5.fbx", "DeadTree_1.fbx", "DeadTree_2.fbx" }; // TwistedTree skipped: red leaves
+        internal static readonly string[] Bushes = { "Fern_1.fbx", "Plant_1_Big.fbx", "Plant_7_Big.fbx", "Bush_Common_Flowers.fbx" }, Rocks = { "Rock_Medium_1.fbx", "Rock_Medium_2.fbx", "Rock_Medium_3.fbx" };
+        internal static readonly string[] Grass = { "Grass_Common_Short.fbx", "Grass_Common_Tall.fbx", "Grass_Wispy_Short.fbx" }, Flowers = { "Flower_3_Group.fbx", "Flower_3_Single.fbx", "Flower_4_Group.fbx", "Clover_1.fbx" };
+        internal static readonly string[] RoadPieces = { "RockPath_Round_Wide.fbx", "RockPath_Square_Wide.fbx", "RockPath_Round_Thin.fbx", "RockPath_Round_Small_1.fbx", "RockPath_Round_Small_2.fbx" };
 
         [MenuItem("Kervan/Han Sahnesini Kur")]
         public static void Build()
@@ -71,43 +71,54 @@ namespace Game.Editor
         // dirt layer fading smoothly into grass with distance from the zones.
         private static void BuildTerrain(Transform parent, List<Bounds> zones)
         {
-            const int res = 129; float size = MapHalf * 2f;
+            TerrainLayer[] layers = { Layer(GrassLayerPath, new Color(0.30f, 0.42f, 0.22f), 8f), Layer(DirtLayerPath, new Color(0.50f, 0.38f, 0.26f), 4f) };
+            terrain = MakeTerrain(parent, zones, TerrainDataPath, layers, MapHalf, HillAmp, 100f);
+        }
+
+        /// <summary>
+        /// A terrain flat at y=0 inside <paramref name="zones"/> with Perlin hills outside; layer 0 (grass) fades into
+        /// layer 1 (dirt) towards the zones. Saved to <paramref name="dataPath"/>. Shared with <see cref="CitySceneBuilder"/>.
+        /// </summary>
+        internal static Terrain MakeTerrain(Transform parent, List<Bounds> zones, string dataPath, TerrainLayer[] layers, float half, float hillAmp, float noiseOffset)
+        {
+            const int res = 129; float size = half * 2f;
             var data = new TerrainData { heightmapResolution = res, alphamapResolution = 128 };
-            data.size = new Vector3(size, HillAmp * 2f, size);
-            data.terrainLayers = new[] { Layer(GrassLayerPath, new Color(0.30f, 0.42f, 0.22f), 8f), Layer(DirtLayerPath, new Color(0.50f, 0.38f, 0.26f), 4f) };
+            data.size = new Vector3(size, hillAmp * 2f, size);
+            data.terrainLayers = layers;
             var heights = new float[res, res];
             for (int y = 0; y < res; y++) for (int x = 0; x < res; x++)
             {
-                float px = x / (res - 1f) * size - MapHalf, pz = y / (res - 1f) * size - MapHalf;
+                float px = x / (res - 1f) * size - half, pz = y / (res - 1f) * size - half;
                 float t = Mathf.SmoothStep(0f, 1f, ZoneDist(px, pz, zones) / 6f);
-                heights[y, x] = 0.5f + 0.5f * t * (Mathf.PerlinNoise(px * 0.06f + 100f, pz * 0.06f + 100f) * 2f - 1f);
+                heights[y, x] = 0.5f + 0.5f * t * (Mathf.PerlinNoise(px * 0.06f + noiseOffset, pz * 0.06f + noiseOffset) * 2f - 1f);
             }
             data.SetHeights(0, 0, heights);
 
             int ar = data.alphamapResolution; var alpha = new float[ar, ar, 2];
             for (int y = 0; y < ar; y++) for (int x = 0; x < ar; x++)
             {
-                float dirt = 1f - Mathf.SmoothStep(0f, 1f, ZoneDist(x / (ar - 1f) * size - MapHalf, y / (ar - 1f) * size - MapHalf, zones) / 7f);
+                float dirt = 1f - Mathf.SmoothStep(0f, 1f, ZoneDist(x / (ar - 1f) * size - half, y / (ar - 1f) * size - half, zones) / 7f);
                 alpha[y, x, 0] = 1f - dirt; alpha[y, x, 1] = dirt;
             }
             data.SetAlphamaps(0, 0, alpha);
 
             // Save the asset, then attach the splatmap textures to it explicitly so they are not lost.
             EnsureFolder("Assets/_Project/Art/Terrain");
-            AssetDatabase.DeleteAsset(TerrainDataPath);
-            AssetDatabase.CreateAsset(data, TerrainDataPath);
+            AssetDatabase.DeleteAsset(dataPath);
+            AssetDatabase.CreateAsset(data, dataPath);
             foreach (Texture2D splat in data.alphamapTextures)
                 if (!AssetDatabase.Contains(splat)) AssetDatabase.AddObjectToAsset(splat, data);
             EditorUtility.SetDirty(data);
             AssetDatabase.SaveAssetIfDirty(data);
             GameObject go = Terrain.CreateTerrainGameObject(data);
             go.name = "Terrain"; go.transform.SetParent(parent, false);
-            go.transform.position = new Vector3(-MapHalf, -HillAmp, -MapHalf); // height 0.5 -> world y 0
-            terrain = go.GetComponent<Terrain>();
-            if (GraphicsSettings.currentRenderPipeline != null) terrain.materialTemplate = GraphicsSettings.currentRenderPipeline.defaultTerrainMaterial;
+            go.transform.position = new Vector3(-half, -hillAmp, -half); // height 0.5 -> world y 0
+            var made = go.GetComponent<Terrain>();
+            if (GraphicsSettings.currentRenderPipeline != null) made.materialTemplate = GraphicsSettings.currentRenderPipeline.defaultTerrainMaterial;
+            return made;
         }
 
-        private static TerrainLayer Layer(string path, Color tint, float tile)
+        internal static TerrainLayer Layer(string path, Color tint, float tile)
         {
             TerrainLayer l = AssetDatabase.LoadAssetAtPath<TerrainLayer>(path);
             if (l == null) { EnsureFolder("Assets/_Project/Art/Terrain"); l = new TerrainLayer(); AssetDatabase.CreateAsset(l, path); }
