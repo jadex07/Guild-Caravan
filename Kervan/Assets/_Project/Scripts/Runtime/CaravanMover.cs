@@ -10,14 +10,25 @@ namespace Game.Runtime
 
         public bool IsMoving { get; private set; }
 
-        /// <summary>Starts a trip; ignored while already on the road.</summary>
-        public void Go(Vector3 destination)
+        /// <summary>Starts a trip; ignored (returns false) while already on the road.</summary>
+        public bool Go(Vector3 destination)
         {
             if (IsMoving)
-                return;
+                return false;
 
             target = new Vector3(destination.x, transform.position.y, destination.z);
             IsMoving = true;
+            Vector3 dir = target - transform.position;
+            if (dir.sqrMagnitude > 1e-4f)
+                transform.rotation = Quaternion.LookRotation(dir);
+            return true;
+        }
+
+        /// <summary>Places the caravan without travelling (e.g. when the map scene loads).</summary>
+        public void Teleport(Vector3 position)
+        {
+            transform.position = new Vector3(position.x, transform.position.y, position.z);
+            IsMoving = false;
         }
 
         private void Update()

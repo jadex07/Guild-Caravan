@@ -1,0 +1,96 @@
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace Game.Runtime
+{
+    /// <summary>Persistent HUD: a status line and the one navigation button <see cref="SceneFlow"/> asks for.</summary>
+    public sealed class SceneNav : MonoBehaviour
+    {
+        private Text status;
+        private Button button;
+        private Text buttonText;
+        private string target;
+        private CaravanMover caravan;
+
+        private void Awake()
+        {
+            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+
+            var canvasGo = new GameObject("HUD", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            canvasGo.transform.SetParent(transform, false);
+            canvasGo.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            var scaler = canvasGo.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1600f, 900f);
+
+            Image statusBg = Panel(canvasGo.transform, "Status", new Vector2(0f, 1f), new Vector2(16f, -16f), new Vector2(420f, 48f));
+            status = Label(statusBg.transform, font, 22, TextAnchor.MiddleLeft);
+
+            Image buttonBg = Panel(canvasGo.transform, "NavButton", new Vector2(0.5f, 0f), new Vector2(-170f, 32f), new Vector2(340f, 64f));
+            button = buttonBg.gameObject.AddComponent<Button>();
+            button.onClick.AddListener(Go);
+            buttonText = Label(buttonBg.transform, font, 26, TextAnchor.MiddleCenter);
+
+            if (FindAnyObjectByType<EventSystem>() == null)
+            {
+                var es = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+                es.transform.SetParent(transform, false);
+            }
+
+            SceneManager.sceneLoaded += (_, _) => caravan = FindAnyObjectByType<CaravanMover>();
+        }
+
+        private void Update()
+        {
+            GameState state = GameState.Instance;
+            string scene = SceneManager.GetActiveScene().name;
+            status.text = "  Altın: " + state.Gold + "   |   Konum: " + state.CurrentCity;
+
+            bool moving = caravan != null && caravan.IsMoving;
+            bool show = SceneFlow.TryGetAction(scene, state.CurrentCity, moving, out string label, out target);
+            button.gameObject.SetActive(show);
+            if (show)
+                buttonText.text = label;
+        }
+
+        /// <summary>Follows the current navigation action. Public so tests can press the button.</summary>
+        public void Go()
+        {
+            if (target != null)
+                SceneManager.LoadScene(target);
+        }
+
+        private static Image Panel(Transform parent, string name, Vector2 anchor, Vector2 pos, Vector2 size)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(parent, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = rt.anchorMax = anchor;
+            rt.pivot = new Vector2(0f, anchor.y);
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = size;
+            Image img = go.GetComponent<Image>();
+            img.color = new Color(0.08f, 0.06f, 0.05f, 0.75f);
+            return img;
+        }
+
+        private static Text Label(Transform parent, Font font, int size, TextAnchor align)
+        {
+            var go = new GameObject("Text", typeof(RectTransform), typeof(Text));
+            go.transform.SetParent(parent, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = rt.offsetMax = Vector2.zero;
+            Text t = go.GetComponent<Text>();
+            t.font = font;
+            t.fontSize = size;
+            t.alignment = align;
+            t.color = new Color(0.96f, 0.9f, 0.78f);
+            return t;
+        }
+    }
+}

@@ -1,0 +1,108 @@
+using Game.Runtime;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Game.Editor
+{
+    /// <summary>Builds the Sprint 2 scenes (Boot, City), rebuilds the map and sets the build order.</summary>
+    public static class SceneSetup
+    {
+        private const string Scenes = "Assets/_Project/Scenes/";
+        private static readonly string[] BuildOrder = { SceneNames.Boot, SceneNames.Inn, SceneNames.WorldMap, SceneNames.City };
+
+        [MenuItem("Kervan/Tum Sahneleri Kur")]
+        public static void BuildAll()
+        {
+            BuildingPrefabs.BuildAll();
+            if (AssetDatabase.FindAssets("t:Prefab", new[] { "Assets/_Project/Prefabs/Units" }).Length == 0)
+                CharacterAssembler.BuildAll();
+            BuildBoot();
+            WorldMapSceneBuilder.Build();
+            BuildCity();
+
+            var list = new EditorBuildSettingsScene[BuildOrder.Length];
+            for (int i = 0; i < BuildOrder.Length; i++)
+                list[i] = new EditorBuildSettingsScene(Scenes + BuildOrder[i] + ".unity", true);
+            EditorBuildSettings.scenes = list;
+            AssetDatabase.SaveAssets();
+        }
+
+        private static void BuildBoot()
+        {
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            Camera cam = new GameObject("Main Camera") { tag = "MainCamera" }.AddComponent<Camera>();
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = Color.black;
+            new GameObject("Bootstrap").AddComponent<Bootstrap>();
+            EditorSceneManager.SaveScene(scene, Scenes + SceneNames.Boot + ".unity");
+        }
+
+        private static void BuildCity()
+        {
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            AssetUtil.Sun(new Vector3(42f, -40f, 0f), new Color(1f, 0.9f, 0.75f), 1.3f);
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.55f, 0.6f, 0.7f);
+            RenderSettings.ambientEquatorColor = new Color(0.45f, 0.42f, 0.38f);
+            RenderSettings.ambientGroundColor = new Color(0.2f, 0.18f, 0.15f);
+
+            GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            ground.name = "Ground";
+            ground.transform.localScale = new Vector3(10f, 1f, 10f);
+            ground.GetComponent<Renderer>().sharedMaterial = AssetUtil.ColorMaterial("Assets/_Project/Art/Materials/CityGround.mat", new Color(0.55f, 0.5f, 0.4f));
+
+            // Houses ring a market square; CityData/CityBuilder (Sprint 3) will vary this per city.
+            string[] houses = BuildingPrefabs.Paths;
+            Transform town = AssetUtil.Group("Houses");
+            for (int i = 0; i < 7; i++)
+            {
+                float a = i * Mathf.PI * 2f / 7f;
+                var pos = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a)) * 14f;
+                if (pos.z < -10f) continue; // leave the camera side open
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(houses[i % houses.Length]), town);
+                go.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(pos.normalized)); // doors sit on the -Z side, so face -Z to the square
+            }
+
+            Transform market = AssetUtil.Group("Market");
+            string p = AssetUtil.Props;
+            AssetUtil.Spawn(p + "Stall_Empty.fbx", market, new Vector3(-3.5f, 0f, 3f), Quaternion.Euler(0f, 160f, 0f));
+            AssetUtil.Spawn(p + "Stall_Cart_Empty.fbx", market, new Vector3(3.5f, 0f, 2.5f), Quaternion.Euler(0f, 200f, 0f));
+            AssetUtil.Spawn(p + "Barrel_Apples.fbx", market, new Vector3(-1.6f, 0f, 1.5f), Quaternion.identity);
+            AssetUtil.Spawn(p + "Crate_Wooden.fbx", market, new Vector3(1.4f, 0f, 3.6f), Quaternion.Euler(0f, 25f, 0f));
+            AssetUtil.Spawn(AssetUtil.Village + "Prop_Wagon.fbx", market, new Vector3(6.5f, 0f, -3f), Quaternion.Euler(0f, -60f, 0f));
+
+            Transform people = AssetUtil.Group("People");
+            Unit("Merchant", people, new Vector3(-3.4f, 0f, 1.6f), 20f);
+            Unit("Guard", people, new Vector3(2.2f, 0f, -1.5f), -25f);
+
+            var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
+            camGo.transform.SetPositionAndRotation(new Vector3(0f, 11f, -17f), Quaternion.Euler(28f, 0f, 0f));
+            Camera cam = camGo.AddComponent<Camera>();
+            cam.fieldOfView = 45f;
+
+            EditorSceneManager.SaveScene(scene, Scenes + SceneNames.City + ".unity");
+        }
+
+        private static void Unit(string name, Transform parent, Vector3 pos, float yaw)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/Units/" + name + ".prefab");
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
+            go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, yaw, 0f));
+        }
+
+        /// <summary>Batch entry: render the game scenes to Logs/Screens (run after BuildAll in a separate launch).</summary>
+        public static void Capture()
+        {
+            foreach (string name in new[] { SceneNames.Inn, SceneNames.WorldMap, SceneNames.City })
+            {
+                EditorSceneManager.OpenScene(Scenes + name + ".unity");
+                AnimationClip idle = AssetUtil.Clip("Assets/ThirdParty/Quaternius/Animations/UAL1_Standard.fbx", "Sword_Idle");
+                foreach (Animator a in Object.FindObjectsByType<Animator>(FindObjectsSortMode.None))
+                    idle.SampleAnimation(a.gameObject, 0.4f);
+                AssetUtil.Screenshot(Camera.main, name + ".png");
+            }
+        }
+    }
+}

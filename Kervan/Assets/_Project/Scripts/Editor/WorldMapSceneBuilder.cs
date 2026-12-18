@@ -8,127 +8,115 @@ namespace Game.Editor
 {
     public static class WorldMapSceneBuilder
     {
-        private const string ScenePath = "Assets/_Project/Scenes/WorldMap.unity";
-        private const string GroundMatPath = "Assets/_Project/Art/Materials/MapGround.mat";
-        private const string CaravanMatPath = "Assets/_Project/Art/Materials/MapCaravan.mat";
+        public const string ScenePath = "Assets/_Project/Scenes/WorldMap.unity";
 
-        private static readonly (string name, Vector3 pos)[] Cities =
+        private static readonly (string name, Vector3 pos, int houses)[] Cities =
         {
-            ("Han", new Vector3(0f, 0.5f, 0f)),
-            ("Kumkale", new Vector3(-30f, 0.5f, -22f)),
-            ("Demirgecit", new Vector3(28f, 0.5f, -18f)),
-            ("Yesilvadi", new Vector3(-24f, 0.5f, 26f)),
-            ("Tuzliman", new Vector3(32f, 0.5f, 24f))
+            (SceneNames.HomeCity, new Vector3(0f, 0f, 0f), 2),
+            ("Kumkale", new Vector3(-30f, 0f, -22f), 3),
+            ("Demirgecit", new Vector3(28f, 0f, -18f), 3),
+            ("Yesilvadi", new Vector3(-24f, 0f, 26f), 4),
+            ("Tuzla", new Vector3(32f, 0f, 24f), 3)
         };
+
+        private static readonly string[] Trees = { "CommonTree_1.fbx", "CommonTree_2.fbx", "CommonTree_3.fbx", "Pine_1.fbx", "Pine_2.fbx", "Pine_3.fbx" };
+        private static readonly string[] Rocks = { "Rock_Medium_1.fbx", "Rock_Medium_2.fbx", "Rock_Medium_3.fbx" };
 
         [MenuItem("Kervan/Dunya Haritasini Kur")]
         public static void Build()
         {
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            AssetUtil.Sun(new Vector3(50f, -30f, 0f), new Color(1f, 0.95f, 0.85f), 1.2f);
 
-            var lightGo = new GameObject("Directional Light");
-            lightGo.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
-            Light sun = lightGo.AddComponent<Light>();
-            sun.type = LightType.Directional;
-            sun.intensity = 1.2f;
-            sun.shadows = LightShadows.Soft;
-            RenderSettings.sun = sun;
-
-            Material groundMat = SaveMaterial(GroundMatPath, new Color(0.76f, 0.67f, 0.48f));
             GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
             ground.name = "Ground";
-            ground.transform.position = Vector3.zero;
             // 300 m: wider than the camera frustum so no void shows past the edges.
             ground.transform.localScale = new Vector3(30f, 1f, 30f);
-            ground.GetComponent<Renderer>().sharedMaterial = groundMat;
+            ground.GetComponent<Renderer>().sharedMaterial = AssetUtil.ColorMaterial("Assets/_Project/Art/Materials/MapGround.mat", new Color(0.62f, 0.66f, 0.42f));
 
+            string[] housePaths = BuildingPrefabs.Paths;
+            Transform cityGroup = AssetUtil.Group("Cities");
             for (int i = 0; i < Cities.Length; i++)
-            {
-                GameObject cityGo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                cityGo.name = Cities[i].name;
-                cityGo.transform.position = Cities[i].pos;
-                cityGo.transform.localScale = new Vector3(3f, 0.5f, 3f);
-                City city = cityGo.AddComponent<City>();
-                city.cityName = Cities[i].name;
-            }
+                BuildCity(cityGroup, Cities[i].name, Cities[i].pos, Cities[i].houses, housePaths, i);
 
-            Material caravanMat = SaveMaterial(CaravanMatPath, new Color(0.8f, 0.2f, 0.2f));
-            GameObject caravanGo = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            caravanGo.name = "Caravan";
-            Vector3 hanPos = Cities[0].pos;
-            caravanGo.transform.position = new Vector3(hanPos.x, 1f, hanPos.z);
-            caravanGo.transform.localScale = new Vector3(1.5f, 1f, 1.5f);
-            caravanGo.GetComponent<Renderer>().sharedMaterial = caravanMat;
-            CaravanMover caravanMover = caravanGo.AddComponent<CaravanMover>();
+            Scatter(AssetUtil.Group("Nature"));
+
+            var caravanGo = new GameObject("Caravan");
+            caravanGo.transform.position = Cities[0].pos;
+            CaravanMover mover = caravanGo.AddComponent<CaravanMover>();
+            // The wagon model's body trails behind its origin (-Z); shift it so the caravan pivot is its centre.
+            AssetUtil.Spawn(AssetUtil.Village + "Prop_Wagon.fbx", caravanGo.transform, new Vector3(0f, 0f, 2.3f), Quaternion.identity, 2f);
 
             var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
-            camGo.transform.SetPositionAndRotation(new Vector3(0f, 115f, -78f), Quaternion.Euler(60f, 0f, 0f));
+            camGo.transform.SetPositionAndRotation(new Vector3(0f, 85f, -62f), Quaternion.Euler(58f, 0f, 0f));
             Camera cam = camGo.AddComponent<Camera>();
-            cam.orthographic = false;
             cam.fieldOfView = 40f;
             cam.nearClipPlane = 1f;
-            cam.farClipPlane = 500f;
+            cam.farClipPlane = 400f;
 
-            var worldMapGo = new GameObject("WorldMap");
-            WorldMapInput input = worldMapGo.AddComponent<WorldMapInput>();
+            WorldMapInput input = new GameObject("WorldMap").AddComponent<WorldMapInput>();
             input.cam = cam;
-            input.caravan = caravanMover;
+            input.caravan = mover;
 
-            EnsureFolder("Assets/_Project/Scenes");
             EditorSceneManager.SaveScene(scene, ScenePath);
-            AssetDatabase.SaveAssets();
-            AddSceneToBuildSettings(ScenePath);
         }
 
-        private static Material SaveMaterial(string path, Color color)
+        private static void BuildCity(Transform parent, string name, Vector3 pos, int houses, string[] housePaths, int seed)
         {
-            EnsureFolder("Assets/_Project/Art/Materials");
-            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
-            Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (mat == null)
-            {
-                mat = new Material(shader);
-                mat.SetColor("_BaseColor", color);
-                AssetDatabase.CreateAsset(mat, path);
-            }
-            else
-            {
-                if (shader != null)
-                    mat.shader = shader;
-                mat.SetColor("_BaseColor", color);
-                EditorUtility.SetDirty(mat);
-            }
+            Transform root = AssetUtil.Group(name, parent);
+            root.position = pos;
+            root.gameObject.AddComponent<City>().cityName = name;
+            BoxCollider col = root.gameObject.AddComponent<BoxCollider>();
+            col.center = new Vector3(0f, 3f, 0f);
+            col.size = new Vector3(14f, 6f, 14f);
 
-            return mat;
+            var rng = new System.Random(seed * 7919 + 13);
+            for (int h = 0; h < houses; h++)
+            {
+                float angle = h * Mathf.PI * 2f / houses + (float)rng.NextDouble() * 0.6f;
+                Vector3 offset = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * 4.5f;
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(housePaths[rng.Next(housePaths.Length)]);
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, root);
+                go.transform.SetLocalPositionAndRotation(offset, Quaternion.Euler(0f, rng.Next(4) * 90f, 0f));
+            }
         }
 
-        private static void AddSceneToBuildSettings(string scenePath)
+        private static void Scatter(Transform parent)
         {
-            EditorBuildSettingsScene[] existing = EditorBuildSettings.scenes;
-            for (int i = 0; i < existing.Length; i++)
+            var rng = new System.Random(42);
+            int placed = 0;
+            for (int attempt = 0; attempt < 2000 && placed < 260; attempt++)
             {
-                if (existing[i].path == scenePath)
-                    return;
+                var p = new Vector3((float)rng.NextDouble() * 160f - 80f, 0f, (float)rng.NextDouble() * 120f - 60f);
+                if (!Clear(p))
+                    continue;
+                bool rock = rng.NextDouble() < 0.12;
+                string path = AssetUtil.Nature + (rock ? Rocks[rng.Next(Rocks.Length)] : Trees[rng.Next(Trees.Length)]);
+                float scale = rock ? 1f + (float)rng.NextDouble() * 1.2f : 1.2f + (float)rng.NextDouble() * 0.8f;
+                AssetUtil.Spawn(path, parent, p, Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f), scale);
+                placed++;
             }
-
-            var updated = new EditorBuildSettingsScene[existing.Length + 1];
-            for (int i = 0; i < existing.Length; i++)
-                updated[i] = existing[i];
-            updated[existing.Length] = new EditorBuildSettingsScene(scenePath, true);
-            EditorBuildSettings.scenes = updated;
         }
 
-        private static void EnsureFolder(string path)
+        /// <summary>Keeps trees off city plots and off the straight routes the caravan drives.</summary>
+        private static bool Clear(Vector3 p)
         {
-            string[] parts = path.Split('/');
-            string cur = parts[0];
-            for (int i = 1; i < parts.Length; i++)
+            for (int i = 0; i < Cities.Length; i++)
             {
-                string next = cur + "/" + parts[i];
-                if (!AssetDatabase.IsValidFolder(next))
-                    AssetDatabase.CreateFolder(cur, parts[i]);
-                cur = next;
+                if ((p - Cities[i].pos).sqrMagnitude < 11f * 11f)
+                    return false;
+                for (int j = i + 1; j < Cities.Length; j++)
+                    if (DistToSegment(p, Cities[i].pos, Cities[j].pos) < 4f)
+                        return false;
             }
+            return true;
+        }
+
+        private static float DistToSegment(Vector3 p, Vector3 a, Vector3 b)
+        {
+            Vector3 ab = b - a;
+            float t = Mathf.Clamp01(Vector3.Dot(p - a, ab) / ab.sqrMagnitude);
+            return Vector3.Distance(p, a + ab * t);
         }
     }
 }
