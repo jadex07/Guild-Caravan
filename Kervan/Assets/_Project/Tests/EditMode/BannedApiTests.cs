@@ -29,5 +29,24 @@ namespace Game.Tests.EditMode
                     $"Banned API '{match.Value}' found in {Path.GetFileName(file)}.");
             }
         }
+
+        // Gameplay code must use our own collections and sorts (README: Teknik Kurallar).
+        private static readonly Regex GameplayBanned = new Regex(
+            @"(System\.Linq|\.Sort\s*\(|\bOrderBy|\bnew\s+(Stack|Queue|LinkedList|PriorityQueue|SortedSet|SortedList)\s*<)",
+            RegexOptions.Compiled);
+
+        [TestCase("Simulation")]
+        [TestCase("Runtime")]
+        public void GameplayScripts_DoNotUseBannedApis(string folder)
+        {
+            string dir = Path.Combine(Application.dataPath, "_Project", "Scripts", folder);
+            Assert.IsTrue(Directory.Exists(dir), $"Directory not found: {dir}");
+
+            foreach (string file in Directory.GetFiles(dir, "*.cs", SearchOption.AllDirectories))
+            {
+                Match match = GameplayBanned.Match(File.ReadAllText(file));
+                Assert.IsFalse(match.Success, $"Banned API '{match.Value}' found in {Path.GetFileName(file)}.");
+            }
+        }
     }
 }

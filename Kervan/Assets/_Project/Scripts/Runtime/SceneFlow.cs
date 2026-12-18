@@ -6,6 +6,7 @@ namespace Game.Runtime
         public const string Inn = "Inn";
         public const string WorldMap = "WorldMap";
         public const string City = "City";
+        public const string Battle = "Battle";
 
         /// <summary>The map city that stands for the inn; arriving there offers the inn instead of a city.</summary>
         public const string HomeCity = "Han";

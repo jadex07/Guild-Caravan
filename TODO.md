@@ -21,15 +21,24 @@
 - Ses yok. Su/tekne yok: Tuzliman → **Tuzla**. Kurt yok: orman pususu → goblin pususu.
 - UI: UGUI + yerleşik font, kod ile kuruluyor (`SceneNav`).
 
-## Sprintler
-- [x] **Sprint 1** – ArrayStack, RingQueue, testler, harita prototipi
-- [x] **Sprint 2** – Boot + kalıcı GameState, Han ↔ Harita ↔ Şehir geçişleri, HUD, harita görselleri, karakter birleştirme
-- [ ] **Sprint 3** – `CityData` (seed) + `CityBuilder`: her şehir farklı ama her girişte aynı
-- [ ] **Sprint 4** – `CaravanChain` (çift yönlü bağlı liste) + dizilim ekranı, birim istatistikleri
-- [ ] **Sprint 5** – Yol olayları: pusu (kaç/savaş), mağara (Modular Dungeon)
-- [ ] **Sprint 6** – Sıra tabanlı savaş: RingQueue sıra, ArrayStack ile Zaman Rünü (geri al)
-- [ ] **Sprint 7** – Görev tablosu, altın, ticaret, birim kiralama
-- [ ] **Sprint 8** – Kaydet/yükle (JSON), ana menü, build
+## Sprintler (hocanın yol haritası – README "6 Sprint Yol Haritası" / Slide 21)
+Kurallar: README "Teknik Kurallar" (kendi koleksiyonlarımız, `List.Sort`/`OrderBy` yasak, Pure C# çekirdek,
+Update'te çöp yok, veri ScriptableObject'te, testsiz merge yok, her koleksiyonda Big-O notu).
+
+- [x] **Sprint 1 – Skeleton:** `ArrayStack`, `RingQueue` + testler, haritada şehre tıklayınca kervan gider
+  - [x] Ek: Boot + kalıcı GameState, Han ↔ Harita ↔ Şehir geçişleri, HUD, karakter birleştirme
+- [ ] **Sprint 2 – Caravan Chain:** `DoublyLinkedList` (`SplitAfter`, `Concat`, `Reverse`) → `CaravanChain`, diziliş ekranı
+- [ ] **Sprint 3 – Inn & Encounters:** `InnQueue` (RingQueue), `ObjectPool`, sol üst görev tablosu, yol olayları (pusu: kaç/savaş, mağara)
+  - [x] Temel sıra tabanlı savaş: `TurnQueue` (RingQueue + insertion sort), `Game.Simulation`, `UnitData`/`EncounterData` asset'leri
+  - [ ] Haritadaki geçici "Test Savaşı" butonu pusular gelince kalkacak
+- [ ] **Sprint 4 – Formation Editor:** `IEditorCommand`, `FormationEditHistory` (ArrayStack + Command), `UIScreenStack`, Ctrl+Z / Ctrl+Y
+- [ ] **Sprint 5 – Guild Market:** 4+ sıralama (insertion, merge, hybrid quick, linked-list merge, greedy, heap partial sort) → `GuildMarketBoard`, Auto-Arrange, Auto-Load, liderlik tablosu
+- [ ] **Sprint 6 – Vertical Slice:**
+  - [x] `RingBufferDeque` + `TimeRune` (son 10 hamle, zero-GC, 3 hak, yenilgiyi de geri sarar)
+  - [ ] `MinHeap<TItem, TPriority>` → `EventScheduler` (VIP elçiler, zamanı gelen olaylar)
+  - [ ] BFS + Dijkstra → `RoutePlanner` (fırtınalı yolları dolaşan rota)
+  - [ ] Oynanabilir demo
+- [ ] **Ek (README dışı, sonra):** `CityData` (seed) + `CityBuilder`, kaydet/yükle, ana menü, build
 
 ## Bilinen küçük işler
 - [x] Haydut baltasi: sap ucundan tutuluyor (180,0,-90), artik gorunuyor

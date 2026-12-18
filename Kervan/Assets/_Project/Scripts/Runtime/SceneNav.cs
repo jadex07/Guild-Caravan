@@ -11,9 +11,17 @@ namespace Game.Runtime
     {
         private Text status;
         private Button button;
+        private Button testBattle;
         private Text buttonText;
         private string target;
         private CaravanMover caravan;
+
+        // Last values drawn, so Update only builds strings when something changed (zero-GC idle frames).
+        private string sceneName;
+        private int shownGold = int.MinValue;
+        private string shownCity;
+        private bool shownMoving;
+        private bool navDirty = true;
 
         private void Awake()
         {
@@ -34,24 +42,51 @@ namespace Game.Runtime
             button.onClick.AddListener(Go);
             buttonText = Label(buttonBg.transform, font, 26, TextAnchor.MiddleCenter);
 
+            // Temporary way into a battle until road ambushes (Sprint 5) exist.
+            Image testBg = Panel(canvasGo.transform, "TestBattle", new Vector2(1f, 1f), new Vector2(-236f, -16f), new Vector2(220f, 48f));
+            testBattle = testBg.gameObject.AddComponent<Button>();
+            testBattle.onClick.AddListener(StartTestBattle);
+            Label(testBg.transform, font, 22, TextAnchor.MiddleCenter).text = "Test Savaşı";
+
             if (FindAnyObjectByType<EventSystem>() == null)
             {
                 var es = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
                 es.transform.SetParent(transform, false);
             }
 
-            SceneManager.sceneLoaded += (_, _) => caravan = FindAnyObjectByType<CaravanMover>();
+            sceneName = SceneManager.GetActiveScene().name;
+            SceneManager.sceneLoaded += (scene, _) =>
+            {
+                caravan = FindAnyObjectByType<CaravanMover>();
+                sceneName = scene.name;
+                navDirty = true;
+            };
         }
 
         private void Update()
         {
             GameState state = GameState.Instance;
-            string scene = SceneManager.GetActiveScene().name;
-            status.text = "  Altın: " + state.Gold + "   |   Konum: " + state.CurrentCity;
+            if (state.Gold != shownGold || state.CurrentCity != shownCity)
+            {
+                shownGold = state.Gold;
+                shownCity = state.CurrentCity;
+                status.text = "  Altın: " + shownGold + "   |   Konum: " + shownCity;
+                navDirty = true;
+            }
 
             bool moving = caravan != null && caravan.IsMoving;
-            bool show = SceneFlow.TryGetAction(scene, state.CurrentCity, moving, out string label, out target);
+            if (moving != shownMoving)
+            {
+                shownMoving = moving;
+                navDirty = true;
+            }
+            if (!navDirty)
+                return;
+            navDirty = false;
+
+            bool show = SceneFlow.TryGetAction(sceneName, shownCity, moving, out string label, out target);
             button.gameObject.SetActive(show);
+            testBattle.gameObject.SetActive(sceneName == SceneNames.WorldMap && !moving);
             if (show)
                 buttonText.text = label;
         }
@@ -63,7 +98,9 @@ namespace Game.Runtime
                 SceneManager.LoadScene(target);
         }
 
-        private static Image Panel(Transform parent, string name, Vector2 anchor, Vector2 pos, Vector2 size)
+        public void StartTestBattle() => SceneManager.LoadScene(SceneNames.Battle);
+
+        internal static Image Panel(Transform parent, string name, Vector2 anchor, Vector2 pos, Vector2 size)
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(Image));
             go.transform.SetParent(parent, false);
@@ -77,7 +114,7 @@ namespace Game.Runtime
             return img;
         }
 
-        private static Text Label(Transform parent, Font font, int size, TextAnchor align)
+        internal static Text Label(Transform parent, Font font, int size, TextAnchor align)
         {
             var go = new GameObject("Text", typeof(RectTransform), typeof(Text));
             go.transform.SetParent(parent, false);

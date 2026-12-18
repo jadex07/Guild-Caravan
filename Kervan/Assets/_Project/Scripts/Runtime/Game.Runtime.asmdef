@@ -4,7 +4,8 @@
   "references": [
     "Game.Collections",
     "Unity.InputSystem",
-    "UnityEngine.UI"
+    "UnityEngine.UI",
+    "Game.Simulation"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],
