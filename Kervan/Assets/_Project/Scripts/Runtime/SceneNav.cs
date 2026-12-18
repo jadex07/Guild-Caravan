@@ -1,3 +1,4 @@
+using Game.Simulation;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
@@ -6,12 +7,17 @@ using UnityEngine.UI;
 
 namespace Game.Runtime
 {
-    /// <summary>Persistent HUD: a status line and the one navigation button <see cref="SceneFlow"/> asks for.</summary>
+    /// <summary>
+    /// Persistent HUD: a status line, the quest board under it (the inn's line and the carried quest; take the next one
+    /// at the inn) and the one navigation button <see cref="SceneFlow"/> asks for.
+    /// </summary>
     public sealed class SceneNav : MonoBehaviour
     {
         private Text status;
         private Button button;
-        private Button testBattle;
+        private GameObject board;
+        private Text boardText;
+        private Button takeQuest;
         private Text buttonText;
         private string target;
         private CaravanMover caravan;
@@ -21,6 +27,8 @@ namespace Game.Runtime
         private int shownGold = int.MinValue;
         private string shownCity;
         private bool shownMoving;
+        private int shownQueued = -1;
+        private Quest shownActive;
         private bool navDirty = true;
 
         private void Awake()
@@ -42,11 +50,18 @@ namespace Game.Runtime
             button.onClick.AddListener(Go);
             buttonText = Label(buttonBg.transform, font, 26, TextAnchor.MiddleCenter);
 
-            // Temporary way into a battle until road ambushes (Sprint 5) exist.
-            Image testBg = Panel(canvasGo.transform, "TestBattle", new Vector2(1f, 1f), new Vector2(-236f, -16f), new Vector2(220f, 48f));
-            testBattle = testBg.gameObject.AddComponent<Button>();
-            testBattle.onClick.AddListener(StartTestBattle);
-            Label(testBg.transform, font, 22, TextAnchor.MiddleCenter).text = "Test Savaşı";
+            Image boardBg = Panel(canvasGo.transform, "Quests", new Vector2(0f, 1f), new Vector2(16f, -72f), new Vector2(420f, 150f));
+            board = boardBg.gameObject;
+            boardText = Label(boardBg.transform, font, 20, TextAnchor.UpperLeft);
+            var brt = (RectTransform)boardText.transform;
+            brt.offsetMin = new Vector2(14f, 6f);
+            brt.offsetMax = new Vector2(-10f, -10f);
+
+            Image takeBg = Panel(boardBg.transform, "TakeQuest", new Vector2(0f, 0f), new Vector2(0f, -54f), new Vector2(200f, 46f));
+            takeBg.color = new Color(0.25f, 0.17f, 0.1f, 0.9f);
+            takeQuest = takeBg.gameObject.AddComponent<Button>();
+            takeQuest.onClick.AddListener(TakeQuest);
+            Label(takeBg.transform, font, 22, TextAnchor.MiddleCenter).text = "Görevi Al";
 
             if (FindAnyObjectByType<EventSystem>() == null)
             {
@@ -74,6 +89,10 @@ namespace Game.Runtime
                 navDirty = true;
             }
 
+            InnQueue inn = state.Inn;
+            if (inn.Count != shownQueued || inn.Active != shownActive || navDirty)
+                RefreshBoard(inn);
+
             bool moving = caravan != null && caravan.IsMoving;
             if (moving != shownMoving)
             {
@@ -86,7 +105,6 @@ namespace Game.Runtime
 
             bool show = SceneFlow.TryGetAction(sceneName, shownCity, moving, out string label, out target);
             button.gameObject.SetActive(show);
-            testBattle.gameObject.SetActive(sceneName == SceneNames.WorldMap && !moving);
             if (show)
                 buttonText.text = label;
         }
@@ -98,7 +116,31 @@ namespace Game.Runtime
                 SceneManager.LoadScene(target);
         }
 
-        public void StartTestBattle() => SceneManager.LoadScene(SceneNames.Battle);
+        /// <summary>Inn: the caravan takes the quest at the front of the line. Public so tests can press it.</summary>
+        public void TakeQuest() => GameState.Instance.Inn.TakeNext();
+
+        private void RefreshBoard(InnQueue inn)
+        {
+            shownQueued = inn.Count;
+            shownActive = inn.Active;
+            board.SetActive(sceneName != SceneNames.Battle && sceneName != SceneNames.Boot);
+            bool atInn = sceneName == SceneNames.Inn;
+            takeQuest.gameObject.SetActive(atInn && inn.Active == null && inn.Count > 0);
+
+            string text = "Görev: " + (inn.Active == null ? "yok" : Describe(inn.Active));
+            if (atInn)
+            {
+                text += "\nHanda sırada bekleyenler:";
+                for (int i = 0; i < inn.Count && i < 3; i++)
+                    text += "\n  " + (i + 1) + ". " + Describe(inn[i]);
+                if (inn.Count == 0)
+                    text += "\n  (kimse yok)";
+            }
+            boardText.text = text;
+            ((RectTransform)board.transform).sizeDelta = new Vector2(420f, atInn ? 150f : 44f);
+        }
+
+        private static string Describe(Quest q) => q.Title + " → " + q.Destination + "  (+" + q.Reward + " altın)";
 
         internal static Image Panel(Transform parent, string name, Vector2 anchor, Vector2 pos, Vector2 size)
         {

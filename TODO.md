@@ -32,9 +32,14 @@ Update'te çöp yok, veri ScriptableObject'te, testsiz merge yok, her koleksiyon
   - [x] Savaşta diziliş: her taraf bir `CaravanChain`; yakın dövüş sadece ön saftan ön safa, menzilli karşısındakine (yoksa en sondakine); **Yer Değiştir** hamlesi (yanındaki dostla); ölen sıradan çıkar, sıra öne kayar; Zaman Rünü dizilişi de geri sarar
   - [x] Savaş öncesi diziliş aşaması: dosta tıkla seç, Q böl-birleştir (`SplitAfter` + `Concat`), R ters çevir (`Reverse`), iki dosta tıkla yer değiştir, Savaşa Başla
   - [ ] (İsteğe bağlı) Dizilişi `GameState`'te tutup sonraki savaşlara taşımak
-- [ ] **Sprint 3 – Inn & Encounters:** `InnQueue` (RingQueue), `ObjectPool`, sol üst görev tablosu, yol olayları (pusu: kaç/savaş, mağara)
+- [x] **Sprint 3 – Inn & Encounters:** `InnQueue` (RingQueue), `ObjectPool`, sol üst görev tablosu, yol olayları (pusu: kaç/savaş)
   - [x] Temel sıra tabanlı savaş: `TurnQueue` (RingQueue + insertion sort), `Game.Simulation`, `UnitData`/`EncounterData` asset'leri
-  - [ ] Haritadaki geçici "Test Savaşı" butonu pusular gelince kalkacak
+  - [x] `InnQueue`: handa sıradaki görevi al (`Dequeue`), hedef şehre varınca altın; her teslimde hana yeni görev gelir
+  - [x] Sol üst görev tablosu (handa sıra + "Görevi Al", her yerde taşınan görev)
+  - [x] Yol pususu: her yolculuğun yarısında; Kaç → `kayıp = altın × pusu / (pusu + kervan) × %50`, Savaş → savaş, kazanınca yolculuk sürer
+  - [x] `ObjectPool<T>` (ArrayStack üstünde) → savaştaki uçan hasar yazıları yeniden kullanılıyor
+  - [x] Geçici "Test Savaşı" butonu kalktı
+  - [ ] (İsteğe bağlı) Mağara: oda oda bölüm, her odadan sonra devam / çık
 - [ ] **Sprint 4 – Formation Editor:** `IEditorCommand`, `FormationEditHistory` (ArrayStack + Command), `UIScreenStack`, Ctrl+Z / Ctrl+Y
 - [ ] **Sprint 5 – Guild Market:** 4+ sıralama (insertion, merge, hybrid quick, linked-list merge, greedy, heap partial sort) → `GuildMarketBoard`, Auto-Arrange, Auto-Load, liderlik tablosu
 - [ ] **Sprint 6 – Vertical Slice:**

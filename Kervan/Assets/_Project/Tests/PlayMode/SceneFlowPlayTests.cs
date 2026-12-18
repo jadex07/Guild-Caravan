@@ -8,7 +8,7 @@ using UnityEngine.TestTools;
 
 namespace Game.Tests.PlayMode
 {
-    /// <summary>Walks the whole Sprint 2 loop: Boot → Inn → map → travel → city → back to the map.</summary>
+    /// <summary>Walks the game loop: Boot → Inn (take a quest) → map → ambush (flee or fight) → city → back to the map.</summary>
     public sealed class SceneFlowPlayTests
     {
         private static SceneNav Nav => Object.FindAnyObjectByType<SceneNav>();
@@ -70,6 +70,13 @@ namespace Game.Tests.PlayMode
             Assert.AreEqual(SceneNames.HomeCity, GameState.Instance.CurrentCity);
             yield return Snap("1_inn");
 
+            InnQueue inn = GameState.Instance.Inn;
+            Assert.AreEqual(3, inn.Count);
+            Nav.TakeQuest();
+            Assert.AreEqual("Kumkale", inn.Active.Destination, "first in line is served first");
+            Assert.AreEqual(2, inn.Count);
+            int gold = GameState.Instance.Gold;
+
             yield return Press();
             yield return WaitForScene(SceneNames.WorldMap);
 
@@ -81,9 +88,23 @@ namespace Game.Tests.PlayMode
             Assert.IsFalse(input.TravelTo(WorldMapInput.FindCity("Tuzla")), "clicks are ignored while travelling");
 
             float end = Time.realtimeSinceStartup + 10f;
+            while (!input.AmbushShown && Time.realtimeSinceStartup < end)
+                yield return null;
+            Assert.IsTrue(input.AmbushShown, "goblins strike halfway");
+            Assert.IsTrue(input.caravan.Paused);
+            yield return Snap("2a_ambush");
+            int loss = Ambush.FleeLoss(EncounterData.Power(input.ambush.enemies), EncounterData.Power(input.ambush.party), gold);
+            Assert.Greater(loss, 0);
+            input.Flee();
+            Assert.AreEqual(gold - loss, GameState.Instance.Gold);
+
+            end = Time.realtimeSinceStartup + 10f;
             while (GameState.Instance.CurrentCity != "Kumkale" && Time.realtimeSinceStartup < end)
                 yield return null;
             Assert.AreEqual("Kumkale", GameState.Instance.CurrentCity);
+            Assert.IsNull(inn.Active, "the quest is handed over on arrival");
+            Assert.AreEqual(gold - loss + 40, GameState.Instance.Gold);
+            Assert.AreEqual(3, inn.Count, "a delivery brings the next quest to the inn");
             yield return Snap("2_map_kumkale");
 
             yield return Press();
@@ -116,7 +137,7 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator TestBattle_RuneThenWin_PaysAndReturnsToMap()
+        public IEnumerator RoadAmbush_FightRuneThenWin_PaysAndFinishesTheTrip()
         {
             SceneManager.LoadScene(SceneNames.Boot);
             yield return WaitForScene(SceneNames.Inn);
@@ -124,7 +145,13 @@ namespace Game.Tests.PlayMode
             yield return WaitForScene(SceneNames.WorldMap);
             int gold = GameState.Instance.Gold;
 
-            Nav.StartTestBattle();
+            var input = Object.FindAnyObjectByType<WorldMapInput>();
+            input.caravan.speed = 200f;
+            Assert.IsTrue(input.TravelTo(WorldMapInput.FindCity("Tuzla")));
+            float end = Time.realtimeSinceStartup + 10f;
+            while (!input.AmbushShown && Time.realtimeSinceStartup < end)
+                yield return null;
+            input.Fight();
             yield return WaitForScene(SceneNames.Battle);
             Time.timeScale = 4f;
             try
@@ -183,6 +210,7 @@ namespace Game.Tests.PlayMode
                 Assert.AreEqual(Outcome.Won, view.Battle.Outcome);
                 yield return null;
                 yield return Snap("8_battle_won");
+                Assert.LessOrEqual(view.PopupsCreated, 3, "damage numbers are reused, not created per hit");
                 view.Finish();
             }
             finally
@@ -191,6 +219,13 @@ namespace Game.Tests.PlayMode
             }
             yield return WaitForScene(SceneNames.WorldMap);
             Assert.AreEqual(gold + 30, GameState.Instance.Gold);
+            var mover = Object.FindAnyObjectByType<CaravanMover>();
+            mover.speed = 200f;
+            float arrive = Time.realtimeSinceStartup + 10f;
+            while (GameState.Instance.CurrentCity != "Tuzla" && Time.realtimeSinceStartup < arrive)
+                yield return null;
+            Assert.AreEqual("Tuzla", GameState.Instance.CurrentCity, "the trip goes on after the fight");
+            Assert.IsNull(GameState.Instance.TripTo);
         }
     }
 }

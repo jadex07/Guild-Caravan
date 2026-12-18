@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using Game.Collections;
 using Game.Simulation;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -14,7 +15,7 @@ namespace Game.Runtime
     /// ally to swap places, buttons for the special move and the Time Rune, floating health bars, and the result
     /// screen. Fighters slide to their rank's spot; the fallen leave the line so it closes up. The fight opens with
     /// the formation phase: pick an ally, split-and-join behind it (Q), reverse the caravan (R) or swap two allies. The HUD text is rebuilt only
-    /// when something changed, so idle frames allocate nothing.
+    /// when something changed, so idle frames allocate nothing. Floating damage numbers come from an <see cref="ObjectPool{T}"/>.
     /// </summary>
     public sealed class BattleView : MonoBehaviour
     {
@@ -43,6 +44,15 @@ namespace Game.Runtime
         private Camera cam;
         private bool dirty = true;
 
+        // Floating "-6" numbers: reused through the pool instead of created and destroyed per hit.
+        private const float PopupLife = 1f;
+        private ObjectPool<Text> popupPool;
+        private RectTransform hudRoot;
+        private Canvas hudCanvas;
+        private readonly Text[] popups = new Text[12];
+        private readonly Vector3[] popupAt = new Vector3[12];
+        private readonly float[] popupAge = new float[12];
+
         private void Start()
         {
             Battle = encounter.ToBattle();
@@ -64,7 +74,37 @@ namespace Game.Runtime
                 MakeBar(i);
             }
             MakeHud();
+            popupPool = new ObjectPool<Text>(MakePopup, popups.Length);
         }
+
+        private Text MakePopup()
+        {
+            Text t = SceneNav.Label(hudRoot, font, 44, TextAnchor.MiddleCenter);
+            var rt = (RectTransform)t.transform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(200f, 60f);
+            t.gameObject.AddComponent<Outline>().effectColor = Color.black;
+            return t;
+        }
+
+        private void Popup(int target, int damage)
+        {
+            for (int i = 0; i < popups.Length; i++)
+            {
+                if (popups[i] != null)
+                    continue;
+                Text t = popupPool.Get();
+                t.text = "-" + damage;
+                t.gameObject.SetActive(true);
+                popups[i] = t;
+                popupAt[i] = new Vector3(fighters[target].transform.position.x, barHeights[target] + 0.3f, fighters[target].transform.position.z);
+                popupAge[i] = 0f;
+                return;
+            }
+        }
+
+        /// <summary>Damage numbers made so far; stays small because they are reused. For tests.</summary>
+        public int PopupsCreated => popupPool.Created;
 
         private void Update()
         {
@@ -155,6 +195,25 @@ namespace Game.Runtime
             Quaternion face = cam.transform.rotation;
             for (int i = 0; i < bars.Count; i++)
                 bars[i].SetPositionAndRotation(fighters[i].transform.position + Vector3.up * (barHeights[i] - fighters[i].transform.position.y), face);
+            for (int i = 0; i < popups.Length; i++)
+            {
+                Text t = popups[i];
+                if (t == null)
+                    continue;
+                popupAge[i] += Time.deltaTime;
+                if (popupAge[i] >= PopupLife)
+                {
+                    t.gameObject.SetActive(false);
+                    popupPool.Release(t);
+                    popups[i] = null;
+                    continue;
+                }
+                Vector3 screen = cam.WorldToScreenPoint(popupAt[i] + Vector3.up * popupAge[i] * 0.8f);
+                Camera uiCam = hudCanvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : hudCanvas.worldCamera;
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(hudRoot, screen, uiCam, out Vector2 local);
+                ((RectTransform)t.transform).anchoredPosition = local;
+                t.color = new Color(1f, 0.35f, 0.25f, 1f - popupAge[i] / PopupLife);
+            }
         }
 
         /// <summary>Plays a player move if it is allowed now. Public so tests can drive the battle.</summary>
@@ -198,6 +257,7 @@ namespace Game.Runtime
             else
             {
                 state.CurrentCity = SceneNames.HomeCity;
+                state.TripTo = null; // the trip is lost with the fight
                 SceneManager.LoadScene(SceneNames.Inn);
             }
         }
@@ -252,6 +312,7 @@ namespace Game.Runtime
                 foreach (Hit h in e.Hits)
                 {
                     shownHp[h.Target] = Mathf.Max(0, shownHp[h.Target] - h.Damage);
+                    Popup(h.Target, h.Damage);
                     fighters[h.Target].SetTrigger(h.Killed ? "Die" : "Hit");
                 }
                 dirty = true;
@@ -333,6 +394,8 @@ namespace Game.Runtime
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1600f, 900f);
             Transform root = canvasGo.transform;
+            hudRoot = (RectTransform)root;
+            hudCanvas = canvasGo.GetComponent<Canvas>();
 
             status = SceneNav.Label(SceneNav.Panel(root, "Status", new Vector2(0.5f, 1f), new Vector2(-520f, -80f), new Vector2(1040f, 48f)).transform, font, 24, TextAnchor.MiddleCenter);
 

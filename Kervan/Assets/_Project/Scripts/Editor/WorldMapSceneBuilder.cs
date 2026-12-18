@@ -57,6 +57,7 @@ namespace Game.Editor
             WorldMapInput input = new GameObject("WorldMap").AddComponent<WorldMapInput>();
             input.cam = cam;
             input.caravan = mover;
+            input.ambush = AssetDatabase.LoadAssetAtPath<EncounterData>("Assets/_Project/Data/Encounters/TestAmbush.asset");
 
             EditorSceneManager.SaveScene(scene, ScenePath);
         }

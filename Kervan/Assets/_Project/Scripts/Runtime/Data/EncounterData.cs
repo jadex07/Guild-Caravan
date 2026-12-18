@@ -16,6 +16,15 @@ namespace Game.Runtime
 
         public int Count => party.Length + enemies.Length;
 
+        /// <summary>A side's strength for the flee rule: the sum of its units' power.</summary>
+        public static int Power(UnitData[] side)
+        {
+            int sum = 0;
+            foreach (UnitData u in side)
+                sum += u.power;
+            return sum;
+        }
+
         /// <summary>Builds the fighters; repeated enemy types get A, B, … so the log can tell them apart.</summary>
         public Battle ToBattle()
         {
