@@ -1,0 +1,21 @@
+using Game.Simulation;
+using UnityEngine;
+
+namespace Game.Runtime
+{
+    /// <summary>A unit type: how it looks and its battle numbers.</summary>
+    [CreateAssetMenu(menuName = "Kervan/Unit", fileName = "Unit")]
+    public sealed class UnitData : ScriptableObject
+    {
+        public string displayName;
+        public GameObject prefab;
+        public int hp = 20;
+        public int power = 5;
+        public int speed = 3;
+        [Tooltip("Attack means no special move.")]
+        public Move special = Move.Attack;
+
+        public Fighter ToFighter(Side side, string suffix) =>
+            new Fighter(displayName + suffix, side, hp, power, speed, special);
+    }
+}

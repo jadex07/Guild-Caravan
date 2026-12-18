@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e171477177b762c41af17d7da774f50b, type: 3}
+  m_Name: Imp
+  m_EditorClassIdentifier: Game.Runtime::Game.Runtime.UnitData
+  displayName: "\u0130mp"
+  prefab: {fileID: 3814654658814579252, guid: 32dd037750f904042ace98356d9ec73e, type: 3}
+  hp: 26
+  power: 6
+  speed: 2
+  special: 0

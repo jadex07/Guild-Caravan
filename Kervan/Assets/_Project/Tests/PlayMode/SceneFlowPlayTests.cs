@@ -1,5 +1,6 @@
 using System.Collections;
 using Game.Runtime;
+using Game.Simulation;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -108,7 +109,7 @@ namespace Game.Tests.PlayMode
 
         private static int[] Hps(Battle b)
         {
-            var hp = new int[b.Fighters.Count];
+            var hp = new int[b.Fighters.Length];
             for (int i = 0; i < hp.Length; i++)
                 hp[i] = b.Fighters[i].Hp;
             return hp;
@@ -152,7 +153,7 @@ namespace Game.Tests.PlayMode
                     else
                     {
                         int weakest = -1;
-                        for (int i = 0; i < b.Fighters.Count; i++)
+                        for (int i = 0; i < b.Fighters.Length; i++)
                             if (b.CanUse(Move.Attack, i) && (weakest < 0 || b.Fighters[i].Hp < b.Fighters[weakest].Hp))
                                 weakest = i;
                         Assert.IsTrue(view.Act(Move.Attack, weakest));

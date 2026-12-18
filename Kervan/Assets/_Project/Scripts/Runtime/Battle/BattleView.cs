@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using Game.Simulation;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -10,11 +11,14 @@ namespace Game.Runtime
 {
     /// <summary>
     /// Plays a <see cref="Battle"/> on the fighters placed in the scene: click an enemy to attack, buttons for the
-    /// special move and the Time Rune, floating health bars, and the result screen.
+    /// special move and the Time Rune, floating health bars, and the result screen. The HUD text is rebuilt only
+    /// when something changed, so idle frames allocate nothing.
     /// </summary>
     public sealed class BattleView : MonoBehaviour
     {
-        /// <summary>One animator per <see cref="Battle.Test"/> fighter, in the same order. Set by the scene builder.</summary>
+        public EncounterData encounter;
+
+        /// <summary>One animator per encounter unit, party first then enemies. Set by the scene builder.</summary>
         public Animator[] fighters;
 
         public Battle Battle { get; private set; }
@@ -30,10 +34,13 @@ namespace Game.Runtime
         private readonly List<Text> hpTexts = new List<Text>();
         private float[] barHeights;
         private int[] shownHp;
+        private Camera cam;
+        private bool dirty = true;
 
         private void Start()
         {
-            Battle = Battle.Test();
+            Battle = encounter.ToBattle();
+            cam = Camera.main;
             font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             shownHp = new int[fighters.Length];
             barHeights = new float[fighters.Length];
@@ -52,18 +59,22 @@ namespace Game.Runtime
 
         private void Update()
         {
-            RefreshHud();
+            if (dirty)
+            {
+                dirty = false;
+                RefreshHud();
+            }
             if (Busy || !Battle.IsPlayerTurn || Mouse.current == null || !Mouse.current.leftButton.wasPressedThisFrame)
                 return;
             if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
                 return;
-            if (Physics.Raycast(Camera.main.ScreenPointToRay(Mouse.current.position.ReadValue()), out RaycastHit hit, 200f))
+            if (Physics.Raycast(cam.ScreenPointToRay(Mouse.current.position.ReadValue()), out RaycastHit hit, 200f))
                 Act(Move.Attack, System.Array.IndexOf(fighters, hit.collider.GetComponent<Animator>()));
         }
 
         private void LateUpdate()
         {
-            Quaternion face = Camera.main.transform.rotation;
+            Quaternion face = cam.transform.rotation;
             for (int i = 0; i < bars.Count; i++)
                 bars[i].SetPositionAndRotation(fighters[i].transform.position + Vector3.up * (barHeights[i] - fighters[i].transform.position.y), face);
         }
@@ -74,6 +85,7 @@ namespace Game.Runtime
             if (Busy || !Battle.CanUse(move, target))
                 return false;
             StartCoroutine(PlayEvents(Battle.Play(move, target)));
+            dirty = true;
             return true;
         }
 
@@ -89,7 +101,7 @@ namespace Game.Runtime
                 if (!Battle.Fighters[i].Alive)
                     fighters[i].Play("Die", 0, 1f);
             }
-            status.text = "Zaman geri sarıldı.";
+            dirty = true;
             return true;
         }
 
@@ -112,6 +124,7 @@ namespace Game.Runtime
         private IEnumerator PlayEvents(List<TurnEvent> events)
         {
             Busy = true;
+            dirty = true;
             foreach (TurnEvent e in events)
             {
                 Fighter actor = Battle.Fighters[e.Actor];
@@ -132,11 +145,13 @@ namespace Game.Runtime
                     shownHp[h.Target] = Mathf.Max(0, shownHp[h.Target] - h.Damage);
                     fighters[h.Target].SetTrigger(h.Killed ? "Die" : "Hit");
                 }
+                dirty = true;
                 yield return new WaitForSeconds(0.7f);
             }
             if (Battle.Outcome != Outcome.None)
                 yield return new WaitForSeconds(1.5f); // let the last fall finish before the result shows
             Busy = false;
+            dirty = true;
         }
 
         private void RefreshHud()

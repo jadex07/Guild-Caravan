@@ -1,4 +1,5 @@
 using Game.Runtime;
+using Game.Simulation;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -86,7 +87,55 @@ namespace Game.Editor
             EditorSceneManager.SaveScene(scene, Scenes + SceneNames.City + ".unity");
         }
 
-        /// <summary>A clearing with the <see cref="Battle.Test"/> fighters lined up: party on the left, enemies on the right.</summary>
+        private const string Data = "Assets/_Project/Data/";
+
+        /// <summary>Creates or updates a unit asset; data lives in assets, not code.</summary>
+        private static UnitData UnitAsset(string file, string display, string prefab, int hp, int power, int speed, Move special = Move.Attack)
+        {
+            AssetUtil.EnsureFolder(Data + "Units");
+            string path = Data + "Units/" + file + ".asset";
+            var u = AssetDatabase.LoadAssetAtPath<UnitData>(path);
+            if (u == null)
+            {
+                u = ScriptableObject.CreateInstance<UnitData>();
+                AssetDatabase.CreateAsset(u, path);
+            }
+            u.displayName = display;
+            u.prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/Units/" + prefab + ".prefab");
+            u.hp = hp;
+            u.power = power;
+            u.speed = speed;
+            u.special = special;
+            EditorUtility.SetDirty(u);
+            return u;
+        }
+
+        /// <summary>The fight behind the map's test button, until road ambushes arrive.</summary>
+        private static EncounterData TestAmbush()
+        {
+            UnitData guard = UnitAsset("Guard", "Muhafız", "Guard", 40, 6, 3, Move.Defend);
+            UnitData archer = UnitAsset("Archer", "Okçu", "Archer", 26, 9, 5);
+            UnitData mage = UnitAsset("Mage", "Büyücü", "Mage", 22, 7, 4, Move.Spell);
+            UnitData goblin = UnitAsset("Goblin", "Goblin", "Goblin", 18, 4, 6);
+            UnitData imp = UnitAsset("Imp", "İmp", "Imp", 26, 6, 2);
+
+            AssetUtil.EnsureFolder(Data + "Encounters");
+            string path = Data + "Encounters/TestAmbush.asset";
+            var e = AssetDatabase.LoadAssetAtPath<EncounterData>(path);
+            if (e == null)
+            {
+                e = ScriptableObject.CreateInstance<EncounterData>();
+                AssetDatabase.CreateAsset(e, path);
+            }
+            e.party = new[] { guard, archer, mage };
+            e.enemies = new[] { goblin, goblin, imp };
+            e.reward = 30;
+            EditorUtility.SetDirty(e);
+            AssetDatabase.SaveAssets();
+            return e;
+        }
+
+        /// <summary>A clearing with the test encounter lined up: party on the left, enemies on the right.</summary>
         private static void BuildBattle()
         {
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -108,9 +157,10 @@ namespace Game.Editor
             AssetUtil.Spawn(AssetUtil.Nature + "Rock_Medium_1.fbx", nature, new Vector3(-7f, 0f, 3f), Quaternion.identity);
             AssetUtil.Spawn(AssetUtil.Nature + "Rock_Medium_2.fbx", nature, new Vector3(7.5f, 0f, 4f), Quaternion.Euler(0f, 70f, 0f));
 
-            Battle battle = Battle.Test();
+            EncounterData encounter = TestAmbush();
+            Battle battle = encounter.ToBattle();
             Transform fighters = AssetUtil.Group("Fighters");
-            var animators = new Animator[battle.Fighters.Count];
+            var animators = new Animator[battle.Fighters.Length];
             int party = 0, enemy = 0;
             for (int i = 0; i < animators.Length; i++)
             {
@@ -118,8 +168,7 @@ namespace Game.Editor
                 bool ours = f.Side == Side.Party;
                 int row = ours ? party++ : enemy++;
                 var pos = new Vector3(ours ? -3.6f + row * 0.3f : 3.6f - row * 0.3f, 0f, -2.2f + row * 2.2f);
-                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/Units/" + f.Prefab + ".prefab");
-                var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, fighters);
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(encounter.Unit(i).prefab, fighters);
                 go.name = f.Name;
                 go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, ours ? -65f : 65f, 0f)); // models face -Z
                 var col = go.AddComponent<CapsuleCollider>();
@@ -128,7 +177,9 @@ namespace Game.Editor
                 col.radius = 0.45f;
                 animators[i] = go.GetComponent<Animator>();
             }
-            new GameObject("BattleView").AddComponent<BattleView>().fighters = animators;
+            BattleView view = new GameObject("BattleView").AddComponent<BattleView>();
+            view.encounter = encounter;
+            view.fighters = animators;
 
             var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
             camGo.transform.position = new Vector3(0f, 3.8f, -8f);

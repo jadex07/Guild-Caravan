@@ -16,6 +16,13 @@ namespace Game.Runtime
         private string target;
         private CaravanMover caravan;
 
+        // Last values drawn, so Update only builds strings when something changed (zero-GC idle frames).
+        private string sceneName;
+        private int shownGold = int.MinValue;
+        private string shownCity;
+        private bool shownMoving;
+        private bool navDirty = true;
+
         private void Awake()
         {
             Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
@@ -47,19 +54,39 @@ namespace Game.Runtime
                 es.transform.SetParent(transform, false);
             }
 
-            SceneManager.sceneLoaded += (_, _) => caravan = FindAnyObjectByType<CaravanMover>();
+            sceneName = SceneManager.GetActiveScene().name;
+            SceneManager.sceneLoaded += (scene, _) =>
+            {
+                caravan = FindAnyObjectByType<CaravanMover>();
+                sceneName = scene.name;
+                navDirty = true;
+            };
         }
 
         private void Update()
         {
             GameState state = GameState.Instance;
-            string scene = SceneManager.GetActiveScene().name;
-            status.text = "  Altın: " + state.Gold + "   |   Konum: " + state.CurrentCity;
+            if (state.Gold != shownGold || state.CurrentCity != shownCity)
+            {
+                shownGold = state.Gold;
+                shownCity = state.CurrentCity;
+                status.text = "  Altın: " + shownGold + "   |   Konum: " + shownCity;
+                navDirty = true;
+            }
 
             bool moving = caravan != null && caravan.IsMoving;
-            bool show = SceneFlow.TryGetAction(scene, state.CurrentCity, moving, out string label, out target);
+            if (moving != shownMoving)
+            {
+                shownMoving = moving;
+                navDirty = true;
+            }
+            if (!navDirty)
+                return;
+            navDirty = false;
+
+            bool show = SceneFlow.TryGetAction(sceneName, shownCity, moving, out string label, out target);
             button.gameObject.SetActive(show);
-            testBattle.gameObject.SetActive(scene == SceneNames.WorldMap && !moving);
+            testBattle.gameObject.SetActive(sceneName == SceneNames.WorldMap && !moving);
             if (show)
                 buttonText.text = label;
         }

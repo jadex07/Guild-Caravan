@@ -1,8 +1,7 @@
 using System;
 using System.Collections.Generic;
-using Game.Collections;
 
-namespace Game.Runtime
+namespace Game.Simulation
 {
     public enum Side { Party, Enemy }
 
@@ -14,7 +13,6 @@ namespace Game.Runtime
     public sealed class Fighter
     {
         public readonly string Name;
-        public readonly string Prefab;
         public readonly Side Side;
         public readonly int MaxHp;
         public readonly int Power;
@@ -23,10 +21,9 @@ namespace Game.Runtime
         public int Hp;
         public bool Defending;
 
-        public Fighter(string name, string prefab, Side side, int hp, int power, int speed, Move special = Move.Attack)
+        public Fighter(string name, Side side, int hp, int power, int speed, Move special = Move.Attack)
         {
             Name = name;
-            Prefab = prefab;
             Side = side;
             MaxHp = Hp = hp;
             Power = power;
@@ -53,49 +50,33 @@ namespace Game.Runtime
     }
 
     /// <summary>
-    /// Turn-based battle rules, free of Unity so they can be unit tested. Deterministic: fighters act by speed,
-    /// enemies always hit the weakest party member. The Time Rune undoes the player's last move together with
-    /// the enemy turns that answered it.
+    /// Turn-based battle rules, free of Unity so they can be unit tested. Deterministic: fighters act by speed
+    /// (<see cref="TurnQueue"/>), enemies always hit the weakest party member. The <see cref="TimeRune"/> undoes the
+    /// player's last move together with the enemy turns that answered it — even a lost battle.
     /// </summary>
     public sealed class Battle
     {
         public const int StartRunes = 3;
 
-        public readonly List<Fighter> Fighters;
+        public readonly Fighter[] Fighters;
         public readonly int Reward;
-        public int Runes { get; private set; } = StartRunes;
 
-        private readonly RingQueue<int> turns = new RingQueue<int>();
-        private readonly ArrayStack<Snapshot> history = new ArrayStack<Snapshot>();
+        private readonly TurnQueue turns;
+        private readonly TimeRune rune;
 
-        private struct Snapshot
-        {
-            public int[] Hp;
-            public bool[] Defending;
-            public int[] Turns;
-        }
-
-        public Battle(List<Fighter> fighters, int reward)
+        public Battle(Fighter[] fighters, int reward, int runes = StartRunes)
         {
             Fighters = fighters;
             Reward = reward;
+            turns = new TurnQueue(fighters.Length);
+            rune = new TimeRune(fighters.Length, runes);
             NextActor();
         }
 
-        /// <summary>The fixed encounter behind the map's test button, until road ambushes arrive.</summary>
-        public static Battle Test() => new Battle(new List<Fighter>
-        {
-            new Fighter("Muhafız", "Guard", Side.Party, 40, 6, 3, Move.Defend),
-            new Fighter("Okçu", "Archer", Side.Party, 26, 9, 5),
-            new Fighter("Büyücü", "Mage", Side.Party, 22, 7, 4, Move.Spell),
-            new Fighter("Goblin A", "Goblin", Side.Enemy, 18, 4, 6),
-            new Fighter("Goblin B", "Goblin", Side.Enemy, 18, 4, 6),
-            new Fighter("İmp", "Imp", Side.Enemy, 26, 6, 2),
-        }, 30);
-
-        public int CurrentIndex => turns.Peek();
-        public Fighter Current => Fighters[turns.Peek()];
-        public bool CanUndo => Runes > 0 && history.Count > 0;
+        public int Runes => rune.Charges;
+        public int CurrentIndex => turns.Current;
+        public Fighter Current => Fighters[turns.Current];
+        public bool CanUndo => rune.CanRewind;
         public bool IsPlayerTurn => Outcome == Outcome.None && Current.Side == Side.Party;
 
         public Outcome Outcome
@@ -119,7 +100,7 @@ namespace Game.Runtime
                 return false;
             if (move != Move.Attack)
                 return Current.Special == move;
-            return target >= 0 && target < Fighters.Count && Fighters[target].Alive && Fighters[target].Side != Current.Side;
+            return target >= 0 && target < Fighters.Length && Fighters[target].Alive && Fighters[target].Side != Current.Side;
         }
 
         /// <summary>Plays enemy turns until it is the player's turn or the battle is over.</summary>
@@ -140,7 +121,7 @@ namespace Game.Runtime
             if (!CanUse(move, target))
                 throw new InvalidOperationException("Move not allowed: " + move + " -> " + target);
 
-            history.Push(Save());
+            Save(rune.Record());
             TurnEvent mine = Apply(CurrentIndex, move, target);
             EndTurn();
             List<TurnEvent> events = RunEnemies();
@@ -148,35 +129,32 @@ namespace Game.Runtime
             return events;
         }
 
-        /// <summary>Time Rune: rewinds to just before the player's last move. Costs one rune.</summary>
+        /// <summary>Time Rune: rewinds to just before the player's last move. Costs one charge.</summary>
         public bool Undo()
         {
-            if (!CanUndo)
+            if (!rune.TryRewind(out BattleSnapshot s))
                 return false;
-            Snapshot s = history.Pop();
-            for (int i = 0; i < Fighters.Count; i++)
+            for (int i = 0; i < Fighters.Length; i++)
             {
                 Fighters[i].Hp = s.Hp[i];
                 Fighters[i].Defending = s.Defending[i];
             }
             turns.Clear();
-            foreach (int t in s.Turns)
-                turns.Enqueue(t);
-            Runes--;
+            for (int i = 0; i < s.TurnCount; i++)
+                turns.Enqueue(s.Turns[i]);
             return true;
         }
 
-        private Snapshot Save()
+        private void Save(BattleSnapshot s)
         {
-            var s = new Snapshot { Hp = new int[Fighters.Count], Defending = new bool[Fighters.Count], Turns = new int[turns.Count] };
-            for (int i = 0; i < Fighters.Count; i++)
+            for (int i = 0; i < Fighters.Length; i++)
             {
                 s.Hp[i] = Fighters[i].Hp;
                 s.Defending[i] = Fighters[i].Defending;
             }
+            s.TurnCount = turns.Count;
             for (int i = 0; i < turns.Count; i++)
                 s.Turns[i] = turns[i];
-            return s;
         }
 
         private TurnEvent Apply(int actor, Move move, int target)
@@ -192,7 +170,7 @@ namespace Game.Runtime
                     e.Hits.Add(Damage(target, a.Power));
                     break;
                 case Move.Spell:
-                    for (int i = 0; i < Fighters.Count; i++)
+                    for (int i = 0; i < Fighters.Length; i++)
                         if (Fighters[i].Alive && Fighters[i].Side != a.Side)
                             e.Hits.Add(Damage(i, (a.Power + 1) / 2));
                     break;
@@ -212,7 +190,7 @@ namespace Game.Runtime
         private int WeakestParty()
         {
             int best = -1;
-            for (int i = 0; i < Fighters.Count; i++)
+            for (int i = 0; i < Fighters.Length; i++)
             {
                 Fighter f = Fighters[i];
                 if (f.Side == Side.Party && f.Alive && (best < 0 || f.Hp < Fighters[best].Hp))
@@ -223,7 +201,7 @@ namespace Game.Runtime
 
         private void EndTurn()
         {
-            turns.Dequeue();
+            turns.Advance();
             NextActor();
         }
 
@@ -235,23 +213,12 @@ namespace Game.Runtime
             while (true)
             {
                 if (turns.Count == 0)
-                    NewRound();
-                if (Fighters[turns.Peek()].Alive)
+                    turns.BuildRound(Fighters);
+                if (Fighters[turns.Current].Alive)
                     break;
-                turns.Dequeue();
+                turns.Advance();
             }
             Current.Defending = false;
-        }
-
-        private void NewRound()
-        {
-            var order = new List<int>();
-            for (int i = 0; i < Fighters.Count; i++)
-                if (Fighters[i].Alive)
-                    order.Add(i);
-            order.Sort((a, b) => Fighters[a].Speed != Fighters[b].Speed ? Fighters[b].Speed.CompareTo(Fighters[a].Speed) : a.CompareTo(b));
-            foreach (int i in order)
-                turns.Enqueue(i);
         }
     }
 }
