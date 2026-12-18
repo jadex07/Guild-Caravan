@@ -21,7 +21,17 @@ namespace Game.Runtime
         private Text boardText;
         private Button takeQuest;
         private readonly UIScreenStack screens = new UIScreenStack();
-        private GameObject menuScreen, controlsScreen;
+        private GameObject menuScreen, controlsScreen, marketScreen, boardScreen, marketButton;
+
+        // Guild market table: one row per bag slot shown, sorted by a clicked column.
+        private const int MarketRows = 8;
+        private readonly Text[] rowName = new Text[MarketRows], rowPrice = new Text[MarketRows], rowWeight = new Text[MarketRows];
+        private readonly GameObject[] rowSell = new GameObject[MarketRows];
+        private readonly Text[] headers = new Text[3];
+        private static readonly string[] HeaderNames = { "Eşya", "Fiyat", "Ağırlık" };
+        private Text marketFooter, leaderText;
+        private int sortColumn = 1;
+        private bool sortDescending = true;
         private Font font;
 
         public UIScreenStack Screens => screens;
@@ -92,6 +102,11 @@ namespace Game.Runtime
             Keyboard keys = Keyboard.current;
             if (keys != null && keys.escapeKey.wasPressedThisFrame && !Back())
                 OpenMenu();
+            if (keys != null && keys.tabKey.wasPressedThisFrame && sceneName == SceneNames.City)
+            {
+                if (screens.Top == marketScreen) Back();
+                else OpenMarket();
+            }
 
             GameState state = GameState.Instance;
             if (state.Gold != shownGold || state.CurrentCity != shownCity)
@@ -118,6 +133,7 @@ namespace Game.Runtime
 
             bool show = SceneFlow.TryGetAction(sceneName, shownCity, moving, out string label, out target);
             button.gameObject.SetActive(show);
+            marketButton.SetActive(sceneName == SceneNames.City);
             if (show)
                 buttonText.text = label;
         }
@@ -131,6 +147,64 @@ namespace Game.Runtime
 
         public void OpenMenu() => screens.Push(menuScreen);
         public void OpenControls() => screens.Push(controlsScreen);
+
+        public void OpenMarket()
+        {
+            RefreshMarket();
+            screens.Push(marketScreen);
+        }
+
+        public void OpenLeaderboard()
+        {
+            var top = new RunRecord[5];
+            int n = GameState.Instance.Runs.Top(top);
+            string text = "Liderlik Tablosu — en kazançlı 5 yolculuk\n";
+            for (int i = 0; i < n; i++)
+                text += "\n" + (i + 1) + ".  " + top[i].Route + "   " + (top[i].Gold >= 0 ? "+" : "") + top[i].Gold + " altın";
+            if (n == 0)
+                text += "\n(henüz teslim edilen görev yok)";
+            leaderText.text = text;
+            screens.Push(boardScreen);
+        }
+
+        /// <summary>Market column click: the same column again flips the direction.</summary>
+        public void SortMarket(int column)
+        {
+            sortDescending = column == sortColumn ? !sortDescending : column != 0;
+            sortColumn = column;
+            Bag bag = GameState.Instance.Bag;
+            if (column == 0) bag.SortBy(sortDescending ? Bag.ByNameDesc : Bag.ByNameAsc);
+            else if (column == 1) bag.SortBy(sortDescending ? Bag.ByPriceDesc : Bag.ByPriceAsc);
+            else bag.SortBy(sortDescending ? Bag.ByWeightDesc : Bag.ByWeightAsc);
+            RefreshMarket();
+        }
+
+        /// <summary>Sells the loot on a market row.</summary>
+        public void Sell(int row)
+        {
+            GameState state = GameState.Instance;
+            if (row < 0 || row >= state.Bag.Count)
+                return;
+            state.Gold += state.Bag.RemoveAt(row).Price;
+            RefreshMarket();
+        }
+
+        private void RefreshMarket()
+        {
+            Bag bag = GameState.Instance.Bag;
+            for (int c = 0; c < headers.Length; c++)
+                headers[c].text = HeaderNames[c] + (c == sortColumn ? (sortDescending ? " ↓" : " ↑") : "");
+            for (int i = 0; i < MarketRows; i++)
+            {
+                bool has = i < bag.Count;
+                rowName[i].text = has ? bag[i].Name : "";
+                rowPrice[i].text = has ? bag[i].Price + " altın" : "";
+                rowWeight[i].text = has ? bag[i].Weight.ToString() : "";
+                rowSell[i].SetActive(has);
+            }
+            marketFooter.text = bag.Count == 0 ? "Çanta boş — pusuları yenince ganimet düşer."
+                : "Yük: " + bag.Weight + " / " + bag.Capacity + "     Toplam değer: " + bag.Value + " altın";
+        }
 
         /// <summary>Esc / Geri: closes the top menu screen; false when none is open.</summary>
         public bool Back() => screens.Pop();
@@ -147,13 +221,15 @@ namespace Game.Runtime
             Transform root = canvasGo.transform;
 
             MenuButton(root, new Vector2(1f, 1f), new Vector2(-196f, -16f), new Vector2(180f, 48f), "Menü (Esc)", OpenMenu);
+            marketButton = MenuButton(root, new Vector2(1f, 1f), new Vector2(-452f, -16f), new Vector2(240f, 48f), "Lonca Pazarı (Tab)", OpenMarket);
 
             menuScreen = Panel(root, "MenuScreen", new Vector2(0.5f, 0.5f), new Vector2(-200f, 0f), new Vector2(400f, 300f)).gameObject;
             menuScreen.GetComponent<Image>().color = new Color(0.08f, 0.06f, 0.05f, 0.92f);
             Text title = Label(menuScreen.transform, font, 34, TextAnchor.UpperCenter);
             ((RectTransform)title.transform).offsetMax = new Vector2(0f, -24f);
             title.text = "Menü";
-            MenuButton(menuScreen.transform, new Vector2(0.5f, 0.5f), new Vector2(-140f, -10f), new Vector2(280f, 56f), "Kontroller", OpenControls);
+            MenuButton(menuScreen.transform, new Vector2(0.5f, 0.5f), new Vector2(-140f, 60f), new Vector2(280f, 56f), "Kontroller", OpenControls);
+            MenuButton(menuScreen.transform, new Vector2(0.5f, 0.5f), new Vector2(-140f, -10f), new Vector2(280f, 56f), "Liderlik Tablosu", OpenLeaderboard);
             MenuButton(menuScreen.transform, new Vector2(0.5f, 0.5f), new Vector2(-140f, -80f), new Vector2(280f, 56f), "Devam", screens.Clear);
             menuScreen.SetActive(false);
 
@@ -166,25 +242,85 @@ namespace Game.Runtime
             help.text = "Kontroller\n\n"
                 + "Harita: bir şehre tıkla, kervan yola çıkar. Yolda pusu: Kaç ya da Savaş.\n"
                 + "Han: \"Görevi Al\" sıradaki görevi kervana katar; hedefe varınca altın.\n"
+                + "Şehir: Tab → Lonca Pazarı; sütun başlığına tıkla sırala, Sat ile ganimeti sat.\n"
                 + "Diziliş: dosta tıkla seç · Q arkasından böl, öne al · R ters çevir ·\n"
-                + "    başka dosta tıkla yer değiştir · Ctrl+Z geri al · Ctrl+Y yinele\n"
+                + "    başka dosta tıkla yer değiştir · Otomatik Diz · Ctrl+Z geri al · Ctrl+Y yinele\n"
                 + "Savaş: düşmana tıkla saldır · yanındaki dosta tıkla yer değiştir ·\n"
                 + "    Zaman Rünü son hamleyi geri sarar\n"
                 + "Esc: menü / bir önceki ekran";
             MenuButton(controlsScreen.transform, new Vector2(0.5f, 0f), new Vector2(-120f, 24f), new Vector2(240f, 56f), "Geri", () => Back());
             controlsScreen.SetActive(false);
+
+            boardScreen = MakeScreen(root, "LeaderboardScreen", new Vector2(820f, 380f));
+            leaderText = Label(boardScreen.transform, font, 26, TextAnchor.UpperLeft);
+            var brt2 = (RectTransform)leaderText.transform;
+            brt2.offsetMin = new Vector2(30f, 90f);
+            brt2.offsetMax = new Vector2(-30f, -26f);
+            MenuButton(boardScreen.transform, new Vector2(0.5f, 0f), new Vector2(-120f, 24f), new Vector2(240f, 56f), "Geri", () => Back());
+            boardScreen.SetActive(false);
+
+            marketScreen = MakeScreen(root, "MarketScreen", new Vector2(900f, 620f));
+            Text mtitle = Label(marketScreen.transform, font, 34, TextAnchor.UpperCenter);
+            ((RectTransform)mtitle.transform).offsetMax = new Vector2(0f, -18f);
+            mtitle.text = "Lonca Pazarı";
+            float[] colX = { 40f, 470f, 640f };
+            float[] colW = { 420f, 160f, 120f };
+            for (int c = 0; c < 3; c++)
+            {
+                int column = c;
+                MenuButton(marketScreen.transform, new Vector2(0f, 1f), new Vector2(colX[c] - 10f, -70f), new Vector2(colW[c], 44f), HeaderNames[c], () => SortMarket(column));
+                headers[c] = marketScreen.transform.GetChild(marketScreen.transform.childCount - 1).GetComponentInChildren<Text>();
+                headers[c].alignment = TextAnchor.MiddleLeft;
+                ((RectTransform)headers[c].transform).offsetMin = new Vector2(12f, 0f);
+            }
+            for (int i = 0; i < MarketRows; i++)
+            {
+                float y = -130f - i * 50f;
+                rowName[i] = Cell(marketScreen.transform, colX[0], y, colW[0]);
+                rowPrice[i] = Cell(marketScreen.transform, colX[1], y, colW[1]);
+                rowWeight[i] = Cell(marketScreen.transform, colX[2], y, colW[2]);
+                int row = i;
+                rowSell[i] = MenuButton(marketScreen.transform, new Vector2(0f, 1f), new Vector2(770f, y), new Vector2(100f, 42f), "Sat", () => Sell(row));
+            }
+            marketFooter = Label(marketScreen.transform, font, 24, TextAnchor.LowerLeft);
+            var frt = (RectTransform)marketFooter.transform;
+            frt.offsetMin = new Vector2(40f, 40f);
+            frt.offsetMax = new Vector2(-300f, 0f);
+            MenuButton(marketScreen.transform, new Vector2(1f, 0f), new Vector2(-270f, 24f), new Vector2(240f, 56f), "Geri", () => Back());
+            marketScreen.SetActive(false);
         }
 
-        private void MenuButton(Transform parent, Vector2 anchor, Vector2 pos, Vector2 size, string text, UnityEngine.Events.UnityAction onClick)
+        private GameObject MakeScreen(Transform root, string name, Vector2 size)
+        {
+            GameObject go = Panel(root, name, new Vector2(0.5f, 0.5f), new Vector2(-size.x / 2f, 0f), size).gameObject;
+            go.GetComponent<Image>().color = new Color(0.08f, 0.06f, 0.05f, 0.94f);
+            return go;
+        }
+
+        private Text Cell(Transform parent, float x, float y, float width)
+        {
+            Image bg = Panel(parent, "Cell", new Vector2(0f, 1f), new Vector2(x, y), new Vector2(width, 42f));
+            bg.color = new Color(0f, 0f, 0f, 0f);
+            Text t = Label(bg.transform, font, 24, TextAnchor.MiddleLeft);
+            return t;
+        }
+
+        private GameObject MenuButton(Transform parent, Vector2 anchor, Vector2 pos, Vector2 size, string text, UnityEngine.Events.UnityAction onClick)
         {
             Image bg = Panel(parent, text, anchor, pos, size);
             bg.color = new Color(0.25f, 0.17f, 0.1f, 0.95f);
             bg.gameObject.AddComponent<Button>().onClick.AddListener(onClick);
             Label(bg.transform, font, 24, TextAnchor.MiddleCenter).text = text;
+            return bg.gameObject;
         }
 
         /// <summary>Inn: the caravan takes the quest at the front of the line. Public so tests can press it.</summary>
-        public void TakeQuest() => GameState.Instance.Inn.TakeNext();
+        public void TakeQuest()
+        {
+            GameState state = GameState.Instance;
+            if (state.Inn.TakeNext())
+                state.GoldAtTakeOff = state.Gold;
+        }
 
         private void RefreshBoard(InnQueue inn)
         {

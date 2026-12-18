@@ -111,7 +111,25 @@ namespace Game.Editor
             return u;
         }
 
-        /// <summary>The fight behind the map's test button, until road ambushes arrive.</summary>
+        /// <summary>Creates or updates a loot asset.</summary>
+        private static LootData LootAsset(string file, string display, int price, int weight)
+        {
+            AssetUtil.EnsureFolder(Data + "Loot");
+            string path = Data + "Loot/" + file + ".asset";
+            var l = AssetDatabase.LoadAssetAtPath<LootData>(path);
+            if (l == null)
+            {
+                l = ScriptableObject.CreateInstance<LootData>();
+                AssetDatabase.CreateAsset(l, path);
+            }
+            l.displayName = display;
+            l.price = price;
+            l.weight = weight;
+            EditorUtility.SetDirty(l);
+            return l;
+        }
+
+        /// <summary>The road ambush fight.</summary>
         private static EncounterData TestAmbush()
         {
             UnitData guard = UnitAsset("Guard", "Muhafız", "Guard", 40, 6, 3, Reach.Melee, Move.Defend);
@@ -131,6 +149,13 @@ namespace Game.Editor
             e.party = new[] { guard, archer, mage };
             e.enemies = new[] { goblin, goblin, imp };
             e.reward = 30;
+            e.loot = new[]
+            {
+                LootAsset("GoblinDagger", "Goblin Hançeri", 12, 2),
+                LootAsset("SilverRing", "Gümüş Yüzük", 30, 1),
+                LootAsset("ImpHorn", "İmp Boynuzu", 25, 3),
+                LootAsset("IronIngot", "Demir Külçe", 15, 8)
+            };
             EditorUtility.SetDirty(e);
             AssetDatabase.SaveAssets();
             return e;

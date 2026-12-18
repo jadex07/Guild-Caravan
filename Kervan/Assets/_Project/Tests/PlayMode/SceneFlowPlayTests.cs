@@ -120,6 +120,33 @@ namespace Game.Tests.PlayMode
             yield return WaitForScene(SceneNames.City);
             yield return Snap("3_city");
 
+            GameState state = GameState.Instance;
+            Assert.AreEqual(1, state.Runs.Count, "the delivery is on the leaderboard");
+            var top = new RunRecord[5];
+            state.Runs.Top(top);
+            Assert.AreEqual(40 - loss, top[0].Gold, "what the trip earned: reward minus the flee loss");
+            Nav.OpenMenu();
+            Nav.OpenLeaderboard();
+            yield return Snap("3c_leaderboard");
+            Nav.Back();
+            Nav.Back();
+
+            state.Bag.Add(new Loot("Goblin Hançeri", 12, 2));
+            state.Bag.Add(new Loot("Gümüş Yüzük", 30, 1));
+            state.Bag.Add(new Loot("Demir Külçe", 15, 8));
+            Nav.OpenMarket();
+            Nav.SortMarket(2);
+            Assert.AreEqual("Demir Külçe", state.Bag[0].Name, "heaviest first");
+            yield return Snap("3b_market");
+            int before = state.Gold;
+            Nav.Sell(0);
+            Assert.AreEqual(before + 15, state.Gold);
+            while (state.Bag.Count > 0)
+                Nav.Sell(0);
+            Nav.SortMarket(1); // back to price order for the next test
+            Nav.Back();
+            Assert.AreEqual(0, Nav.Screens.Count);
+
             yield return Press();
             yield return WaitForScene(SceneNames.WorldMap);
 
@@ -173,8 +200,8 @@ namespace Game.Tests.PlayMode
                 view.Pick(0);
                 yield return null;
                 yield return Snap("5a_formation_saved");
-                Assert.IsTrue(view.ReverseLine());
-                Assert.AreEqual(0, view.Battle.Rank(0), "guard leads after R");
+                Assert.IsTrue(view.AutoArrange());
+                Assert.AreEqual(0, view.Battle.Rank(0), "Auto-Arrange: the guard (most HP) leads");
                 Assert.IsTrue(view.UndoEdit());
                 Assert.AreEqual(0, view.Battle.Rank(2), "Ctrl+Z");
                 Assert.IsTrue(view.RedoEdit());
@@ -227,6 +254,9 @@ namespace Game.Tests.PlayMode
                 yield return null;
                 yield return Snap("8_battle_won");
                 Assert.LessOrEqual(view.PopupsCreated, 3, "damage numbers are reused, not created per hit");
+                Bag bag = GameState.Instance.Bag;
+                Assert.AreEqual(3, bag.Count, "four drops, the iron ingot did not fit");
+                Assert.AreEqual(6, bag.Weight);
                 view.Finish();
             }
             finally

@@ -10,6 +10,8 @@ namespace Game.Runtime
         public UnitData[] party;
         public UnitData[] enemies;
         public int reward = 30;
+        /// <summary>Dropped when the fight is won.</summary>
+        public LootData[] loot;
 
         /// <summary>Every unit in battle order: party first, then enemies.</summary>
         public UnitData Unit(int i) => i < party.Length ? party[i] : enemies[i - party.Length];

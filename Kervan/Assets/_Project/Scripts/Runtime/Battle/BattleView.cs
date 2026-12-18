@@ -35,6 +35,7 @@ namespace Game.Runtime
         private int selected = -1;
         private readonly FormationEditHistory edits = new FormationEditHistory();
         private Button undoEdit, redoEdit;
+        private string lootNote;
         private Text specialText, runeText, resultText;
         private GameObject resultPanel;
         private readonly List<Transform> bars = new List<Transform>();
@@ -188,6 +189,34 @@ namespace Game.Runtime
             Place();
             dirty = true;
             return true;
+        }
+
+        /// <summary>Formation: Auto-Arrange, toughest in front (hybrid quick sort); undoable like any edit.</summary>
+        public bool AutoArrange()
+        {
+            if (!edits.Do(new AutoArrangeCommand(Battle)))
+                return false;
+            selected = -1;
+            Place();
+            dirty = true;
+            return true;
+        }
+
+        /// <summary>A won fight's loot goes into the bag; greedy Auto-Load leaves behind what no longer fits.</summary>
+        private void TakeLoot()
+        {
+            Bag bag = GameState.Instance.Bag;
+            string got = "";
+            foreach (LootData l in encounter.loot)
+            {
+                bag.Add(l.ToLoot());
+                got += (got.Length > 0 ? ", " : "") + l.displayName;
+            }
+            Loot[] left = bag.AutoLoad();
+            string dropped = "";
+            foreach (Loot l in left)
+                dropped += (dropped.Length > 0 ? ", " : "") + l.Name;
+            lootNote = got.Length == 0 ? "" : "Ganimet: " + got + (left.Length > 0 ? "\nYüke sığmadı, bırakıldı: " + dropped : "");
         }
 
         /// <summary>Formation, Ctrl+Z: takes back the last edit.</summary>
@@ -368,6 +397,8 @@ namespace Game.Runtime
                 Place();
                 yield return new WaitForSeconds(0.6f);
             }
+            if (Battle.Outcome == Outcome.Won && lootNote == null)
+                TakeLoot();
             if (Battle.Outcome != Outcome.None)
                 yield return new WaitForSeconds(1.5f); // let the last fall finish before the result shows
             Busy = false;
@@ -418,7 +449,7 @@ namespace Game.Runtime
             status.transform.parent.gameObject.SetActive(!over);
             if (over)
             {
-                resultText.text = outcome == Outcome.Won ? "Zafer!  +" + Battle.Reward + " altın"
+                resultText.text = outcome == Outcome.Won ? "Zafer!  +" + Battle.Reward + " altın\n<size=22>" + lootNote + "</size>"
                     : Battle.CanUndo ? "Yenilgi... Zaman Rünü ile geri sarabilirsin." : "Yenilgi... Kervan hana döner.";
                 result.GetComponentInChildren<Text>().text = outcome == Outcome.Won ? "Haritaya Dön" : "Hana Dön";
             }
@@ -454,12 +485,14 @@ namespace Game.Runtime
             Button begin = MakeButton(art, new Vector2(195f, 32f), new Vector2(330f, 64f), BeginBattle, out Text b);
             b.text = "Savaşa Başla";
             begin.GetComponent<Image>().color = new Color(0.45f, 0.2f, 0.12f, 0.95f);
-            undoEdit = MakeButton(art, new Vector2(-345f, 108f), new Vector2(330f, 56f), () => UndoEdit(), out Text u);
+            MakeButton(art, new Vector2(-525f, 108f), new Vector2(330f, 56f), () => AutoArrange(), out Text a);
+            a.text = "Otomatik Diz";
+            undoEdit = MakeButton(art, new Vector2(-165f, 108f), new Vector2(330f, 56f), () => UndoEdit(), out Text u);
             u.text = "Geri Al (Ctrl+Z)";
-            redoEdit = MakeButton(art, new Vector2(15f, 108f), new Vector2(330f, 56f), () => RedoEdit(), out Text y);
+            redoEdit = MakeButton(art, new Vector2(195f, 108f), new Vector2(330f, 56f), () => RedoEdit(), out Text y);
             y.text = "Yinele (Ctrl+Y)";
 
-            Image panel = SceneNav.Panel(root, "Result", new Vector2(0.5f, 0.5f), new Vector2(-300f, -110f), new Vector2(600f, 220f));
+            Image panel = SceneNav.Panel(root, "Result", new Vector2(0.5f, 0.5f), new Vector2(-390f, 0f), new Vector2(780f, 260f));
             resultPanel = panel.gameObject;
             resultText = SceneNav.Label(panel.transform, font, 40, TextAnchor.UpperCenter);
             ((RectTransform)resultText.transform).offsetMax = new Vector2(0f, -30f);

@@ -44,7 +44,14 @@ Update'te çöp yok, veri ScriptableObject'te, testsiz merge yok, her koleksiyon
   - [x] `ReverseCommand`, `SwapCommand`, `RotateCommand` (geri alma: eski sondakinin arkasından yeniden böl)
   - [x] `FormationEditHistory`: geri al / yinele yığınları, yeni hamle yinelemeyi temizler; diziliş ekranında Ctrl+Z / Ctrl+Y ve butonlar
   - [x] `UIScreenStack`: Menü (Esc) → Kontroller; Esc / Geri bir önceki ekrana döner
-- [ ] **Sprint 5 – Guild Market:** 4+ sıralama (insertion, merge, hybrid quick, linked-list merge, greedy, heap partial sort) → `GuildMarketBoard`, Auto-Arrange, Auto-Load, liderlik tablosu
+- [x] **Sprint 5 – Guild Market:** 4+ sıralama (insertion, merge, hybrid quick, linked-list merge, greedy, heap partial sort) → `GuildMarketBoard`, Auto-Arrange, Auto-Load, liderlik tablosu
+  - [x] `Sorts` (Game.Collections): `InsertSorted`, `MergeSort` (kararlı), `HybridQuickSort` (median-of-three + insertion < 8), `TopK` (heap partial sort) + testler + Big-O
+  - [x] `LootData` asset'leri; pusu zaferi 4 ganimet düşürür; `Bag` çanta: ekleme insertion, sütun sıralama merge
+  - [x] Greedy Auto-Load (altın/ağırlık oranı, kapasite 12); sığmayan bırakılır, sonuç ekranında yazar
+  - [x] Lonca Pazarı (şehirde Tab): sütun başlığına tıkla sırala (tekrar tıkla ters), Sat
+  - [x] Auto-Arrange (hybrid quick, en çok canlı öne) — diziliş ekranında "Otomatik Diz", Ctrl+Z ile geri alınır
+  - [x] Liderlik tablosu (Menü): en kazançlı 5 yolculuk, `TopK` ile
+  - [ ] (İsteğe bağlı) Linked-list merge sort
 - [ ] **Sprint 6 – Vertical Slice:**
   - [x] `RingBufferDeque` + `TimeRune` (son 10 hamle, zero-GC, 3 hak, yenilgiyi de geri sarar)
   - [ ] `MinHeap<TItem, TPriority>` → `EventScheduler` (VIP elçiler, zamanı gelen olaylar)
