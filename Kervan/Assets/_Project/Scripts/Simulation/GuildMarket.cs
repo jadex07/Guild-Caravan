@@ -155,7 +155,10 @@ namespace Game.Simulation
         public int Top(RunRecord[] result) => Sorts.TopK(runs, Count, result.Length, MostGold, result);
     }
 
-    /// <summary>Auto-Arrange: the toughest (most max HP) party member to the front, by hybrid quick sort. Undoable.</summary>
+    /// <summary>
+    /// Auto-Arrange: the toughest (most max HP) party member to the front, by linked-list merge sort on the chain
+    /// itself. Stable, so equal HP keep the player's order. Undoable.
+    /// </summary>
     public sealed class AutoArrangeCommand : IEditorCommand
     {
         private readonly Battle battle;
@@ -169,13 +172,14 @@ namespace Game.Simulation
                 return false;
             before = new int[battle.PartyCount];
             battle.CopyPartyOrder(before);
-            var order = (int[])before.Clone();
             Fighter[] f = battle.Fighters;
-            Sorts.HybridQuickSort(order, order.Length, (a, b) => f[b].MaxHp.CompareTo(f[a].MaxHp));
-            bool changed = false;
+            battle.SortParty((a, b) => f[b].MaxHp.CompareTo(f[a].MaxHp));
+            var order = new int[before.Length];
+            battle.CopyPartyOrder(order);
             for (int i = 0; i < order.Length; i++)
-                changed |= order[i] != before[i];
-            return changed && battle.LoadPartyOrder(order);
+                if (order[i] != before[i])
+                    return true;
+            return false;
         }
 
         public void Undo() => battle.LoadPartyOrder(before);

@@ -135,5 +135,23 @@ namespace Game.Tests.EditMode
             history.Undo();
             Assert.AreEqual(0, b.Rank(2));
         }
+
+        [Test]
+        public void AutoArrange_KeepsThePlayersOrder_ForEqualHp()
+        {
+            var b = new Battle(new[]
+            {
+                new Fighter("A", Side.Party, 10, 1, 1),
+                new Fighter("B", Side.Party, 30, 1, 1),
+                new Fighter("C", Side.Party, 10, 1, 1),
+                new Fighter("E", Side.Enemy, 10, 1, 1),
+            }, 0);
+            b.LoadPartyOrder(new[] { 2, 1, 0 });
+
+            Assert.IsTrue(new FormationEditHistory().Do(new AutoArrangeCommand(b)));
+            var order = new int[3];
+            b.CopyPartyOrder(order);
+            CollectionAssert.AreEqual(new[] { 1, 2, 0 }, order, "B leads; C stays ahead of A as the player had it");
+        }
     }
 }

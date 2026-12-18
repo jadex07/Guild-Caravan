@@ -51,12 +51,7 @@ namespace Game.Editor
             RenderSettings.ambientEquatorColor = new Color(0.45f, 0.42f, 0.38f);
             RenderSettings.ambientGroundColor = new Color(0.2f, 0.18f, 0.15f);
 
-            GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
-            ground.name = "Ground";
-            ground.transform.localScale = new Vector3(10f, 1f, 10f);
-            ground.GetComponent<Renderer>().sharedMaterial = AssetUtil.ColorMaterial("Assets/_Project/Art/Materials/CityGround.mat", new Color(0.55f, 0.5f, 0.4f));
-
-            // Houses ring a market square; CityData/CityBuilder (Sprint 3) will vary this per city.
+            // Houses ring a market square; the ground, nature and haze differ per town (CitySceneBuilder, CityLook).
             string[] houses = BuildingPrefabs.Paths;
             Transform town = AssetUtil.Group("Houses");
             for (int i = 0; i < 7; i++)
@@ -84,6 +79,7 @@ namespace Game.Editor
             camGo.transform.SetPositionAndRotation(new Vector3(0f, 11f, -17f), Quaternion.Euler(28f, 0f, 0f));
             Camera cam = camGo.AddComponent<Camera>();
             cam.fieldOfView = 45f;
+            CitySceneBuilder.Dress(town, cam);
 
             EditorSceneManager.SaveScene(scene, Scenes + SceneNames.City + ".unity");
         }
@@ -282,6 +278,12 @@ namespace Game.Editor
                 foreach (Animator a in Object.FindObjectsByType<Animator>(FindObjectsSortMode.None))
                     idle.SampleAnimation(a.gameObject, 0.4f);
                 AssetUtil.Screenshot(Camera.main, name + ".png");
+                CityLook look = Object.FindAnyObjectByType<CityLook>();
+                for (int i = 0; look != null && i < look.cities.Length; i++)
+                {
+                    look.Show(i);
+                    AssetUtil.Screenshot(Camera.main, name + "_" + look.cities[i] + ".png");
+                }
             }
         }
     }

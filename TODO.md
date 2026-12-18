@@ -49,9 +49,9 @@ Update'te çöp yok, veri ScriptableObject'te, testsiz merge yok, her koleksiyon
   - [x] `LootData` asset'leri; pusu zaferi 4 ganimet düşürür; `Bag` çanta: ekleme insertion, sütun sıralama merge
   - [x] Greedy Auto-Load (altın/ağırlık oranı, kapasite 12); sığmayan bırakılır, sonuç ekranında yazar
   - [x] Lonca Pazarı (şehirde Tab): sütun başlığına tıkla sırala (tekrar tıkla ters), Sat
-  - [x] Auto-Arrange (hybrid quick, en çok canlı öne) — diziliş ekranında "Otomatik Diz", Ctrl+Z ile geri alınır
+  - [x] Auto-Arrange (en çok canlı öne) — diziliş ekranında "Otomatik Diz", Ctrl+Z ile geri alınır
   - [x] Liderlik tablosu (Menü): en kazançlı 5 yolculuk, `TopK` ile
-  - [ ] (İsteğe bağlı) Linked-list merge sort
+  - [x] Linked-list merge sort: `DoublyLinkedList.MergeSort` düğümleri yerinde yeniden bağlar (kararlı, O(n log n)); Auto-Arrange kervan zincirini doğrudan sıralar, eşit canlılar oyuncunun sırasını korur
 - [x] **Sprint 6 – Vertical Slice:**
   - [x] `RingBufferDeque` + `TimeRune` (son 10 hamle, zero-GC, 3 hak, yenilgiyi de geri sarar)
   - [x] `MinHeap<TItem, TPriority>` (eşit öncelikte ilk gelen önce) + testler + Big-O
@@ -61,7 +61,6 @@ Update'te çöp yok, veri ScriptableObject'te, testsiz merge yok, her koleksiyon
   - [x] Fırtına önümüzdeki yolu 4 kat zorlaştırır, Dijkstra rotayı yeniden hesaplar; savaştan sonra rota kaldığı yerden sürer
   - [x] Oynanabilir demo: han → görev → rota → fırtına/pusu → savaş/kaç → teslim → pazar → liderlik
   - [x] Kazanma/kaybetme (`Verdict`): Lider Şövalye düşerse, 3 vagon da pusularda giderse ya da VIP elçinin Kanlı Ay süresi (120 birim) dolarsa kaybedilir; elçiyi Tuzla'ya en az 1 vagonla götürmek kazandırır. Sonuç ekranı + Yeniden Başla (liderlik tablosu kalır)
-  - [ ] (İsteğe bağlı) Mağara
 - [ ] **Ek (README dışı, sonra):** `CityData` (seed) + `CityBuilder`, kaydet/yükle, ana menü, build
 
 ## Bilinen küçük işler

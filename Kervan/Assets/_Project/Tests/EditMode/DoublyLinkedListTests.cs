@@ -106,6 +106,40 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void MergeSort_OrdersAndRelinksBothWays()
+        {
+            Comparison<int> asc = (a, b) => a.CompareTo(b);
+            DoublyLinkedList<int> list = Of(5, 3, 9, 1, 7, 2, 8);
+            list.MergeSort(asc);
+            AssertList(list, 1, 2, 3, 5, 7, 8, 9);
+            DoublyLinkedList<int> reversed = Of(4, 3, 2, 1);
+            reversed.MergeSort(asc);
+            AssertList(reversed, 1, 2, 3, 4);
+            DoublyLinkedList<int> sorted = Of(1, 2, 3);
+            sorted.MergeSort(asc);
+            AssertList(sorted, 1, 2, 3);
+            DoublyLinkedList<int> one = Of(7);
+            one.MergeSort(asc);
+            AssertList(one, 7);
+            var none = new DoublyLinkedList<int>();
+            none.MergeSort(asc);
+            AssertList(none);
+        }
+
+        [Test]
+        public void MergeSort_IsStable_AndKeepsTheNodes()
+        {
+            // Sort by tens only: 21 and 23 tie, as do 10, 14 and 12 — ties must keep their order.
+            DoublyLinkedList<int> list = Of(21, 10, 33, 14, 23, 12);
+            ListNode<int> node33 = list.Find(33);
+            list.MergeSort((a, b) => (a / 10).CompareTo(b / 10));
+            AssertList(list, 10, 14, 12, 21, 23, 33);
+            Assert.AreSame(node33, list.Last, "nodes are relinked, not copied");
+            list.Remove(node33);
+            AssertList(list, 10, 14, 12, 21, 23);
+        }
+
+        [Test]
         public void NodesFromAnotherList_AreRejected()
         {
             DoublyLinkedList<int> a = Of(1, 2);

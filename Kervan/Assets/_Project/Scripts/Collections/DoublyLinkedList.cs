@@ -17,7 +17,7 @@ namespace Game.Collections
     /// Doubly linked list that can be split, joined and reversed: the caravan's marching order.
     /// </summary>
     /// <remarks>
-    /// Big-O: AddFirst, AddLast, InsertAfter, Remove, Concat — O(1). SplitAfter, Find, Reverse — O(n).
+    /// Big-O: AddFirst, AddLast, InsertAfter, Remove, Concat — O(1). SplitAfter, Find, Reverse — O(n). MergeSort — O(n log n).
     /// Concat moves the other list's nodes without copying; SplitAfter walks the tail once to re-own its nodes.
     /// </remarks>
     public sealed class DoublyLinkedList<T>
@@ -134,6 +134,55 @@ namespace Game.Collections
             ListNode<T> first = First;
             First = Last;
             Last = first;
+        }
+
+        /// <summary>
+        /// Linked-list merge sort: relinks the nodes in place — no array, no copied values, nodes keep their identity.
+        /// Stable, so equal keys keep their order.
+        /// </summary>
+        /// <remarks>Big-O: O(n log n) time, O(log n) recursion depth, O(1) extra memory otherwise.</remarks>
+        public void MergeSort(Comparison<T> cmp)
+        {
+            if (Count < 2)
+                return;
+            First = SortRun(First, Count, cmp);
+            ListNode<T> prev = null;
+            for (ListNode<T> n = First; n != null; prev = n, n = n.Next)
+                n.Prev = prev;
+            Last = prev;
+        }
+
+        /// <summary>Sorts the <paramref name="count"/> nodes from <paramref name="head"/>, following Next only.</summary>
+        private static ListNode<T> SortRun(ListNode<T> head, int count, Comparison<T> cmp)
+        {
+            if (count < 2)
+                return head;
+            int half = count / 2;
+            ListNode<T> mid = head;
+            for (int i = 1; i < half; i++)
+                mid = mid.Next;
+            ListNode<T> right = mid.Next;
+            mid.Next = null;
+            return Merge(SortRun(head, half, cmp), SortRun(right, count - half, cmp), cmp);
+        }
+
+        private static ListNode<T> Merge(ListNode<T> a, ListNode<T> b, Comparison<T> cmp)
+        {
+            ListNode<T> head = null, tail = null;
+            while (a != null && b != null)
+            {
+                ListNode<T> take;
+                if (cmp(a.Value, b.Value) <= 0) { take = a; a = a.Next; }  // <= keeps it stable
+                else { take = b; b = b.Next; }
+                if (tail == null) head = take;
+                else tail.Next = take;
+                tail = take;
+            }
+            ListNode<T> rest = a ?? b;
+            if (tail == null)
+                return rest;
+            tail.Next = rest;
+            return head;
         }
 
         private void Check(ListNode<T> node)

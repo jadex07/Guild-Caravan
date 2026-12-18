@@ -40,6 +40,9 @@ namespace Game.Tests.PlayMode
 
             var rt = new RenderTexture(1600, 900, 24);
             cam.targetTexture = rt;
+            // Warm-up render: the first render at this size gets freshly sized URP buffers (SSAO, depth) that can still
+            // hold garbage, which now and then blacked out the map shot. The second render is the one saved.
+            cam.Render();
             cam.Render();
             RenderTexture.active = rt;
             var tex = new Texture2D(1600, 900, TextureFormat.RGB24, false);
@@ -352,6 +355,7 @@ namespace Game.Tests.PlayMode
                 Assert.AreEqual(Outcome.Won, view.Battle.Outcome);
                 Assert.IsTrue(view.MoreRooms);
                 yield return Snap("12_cave_room1_won");
+                int[] wounds = Hps(view.Battle);
                 view.NextRoom();
 
                 end = Time.realtimeSinceStartup + 20f;
@@ -364,6 +368,9 @@ namespace Game.Tests.PlayMode
                 yield return null;
                 Assert.AreEqual(1, state.CaveRoom);
                 Assert.AreEqual("İmp", next.Battle.Fighters[5].Name, "room two: the goblins' guard");
+                for (int i = 0; i < 3; i++)
+                    Assert.AreEqual(Mathf.Max(1, wounds[i]), next.Battle.Fighters[i].Hp, "the party carries its wounds into room two");
+                yield return Snap("12b_cave_room2");
                 yield return AutoPlay(next);
                 Assert.AreEqual(Outcome.Won, next.Battle.Outcome);
                 Assert.IsFalse(next.MoreRooms);
@@ -387,6 +394,120 @@ namespace Game.Tests.PlayMode
             while (state.CurrentCity != "Yesilvadi" && Time.realtimeSinceStartup < end)
                 yield return null;
             Assert.AreEqual("Yesilvadi", state.CurrentCity, "the trip goes on after the cave");
+        }
+
+        /// <summary>New run at the inn with the royal envoy carried: one quest delivered brings the VIP to the front.</summary>
+        private static IEnumerator VipRun(GameState state, string shot = null)
+        {
+            state.NewRun();
+            yield return null;
+            yield return WaitForScene(SceneNames.Inn);
+            Assert.IsTrue(state.TakeQuest());
+            state.Arrive("Kumkale");
+            state.CurrentCity = SceneNames.HomeCity;
+            SceneManager.LoadScene(SceneNames.Inn); // fresh board
+            yield return null;
+            yield return WaitForScene(SceneNames.Inn);
+            if (shot != null)
+                yield return Snap(shot);
+            Assert.IsTrue(state.TakeQuest());
+            Assert.IsTrue(state.Inn.Active.Vip, "the envoy jumped the queue");
+        }
+
+        private static IEnumerator ToAmbush(string city)
+        {
+            yield return Press();
+            yield return WaitForScene(SceneNames.WorldMap);
+            var input = Object.FindAnyObjectByType<WorldMapInput>();
+            input.caravan.speed = 200f;
+            Assert.IsTrue(input.TravelTo(WorldMapInput.FindCity(city)));
+            float end = Time.realtimeSinceStartup + 10f;
+            while (!input.AmbushShown && Time.realtimeSinceStartup < end)
+                yield return null;
+            Assert.IsTrue(input.AmbushShown);
+        }
+
+        [UnityTest]
+        public IEnumerator VipEnvoy_Screens_WinFleeAutoArrangeLeaderAndBloodMoon()
+        {
+            SceneManager.LoadScene(SceneNames.Boot);
+            yield return WaitForScene(SceneNames.Inn);
+            GameState state = GameState.Instance;
+
+            // Run 1: the envoy, flee the ambush, reach Tuzla → victory.
+            yield return VipRun(state, "14_inn_vip");
+            yield return null;
+            yield return Snap("14b_inn_vip_taken");
+            // Straight to Tuzla always storms and misses the Blood Moon; one road at a time has no storm.
+            yield return ToAmbush("Demirgecit");
+            yield return Snap("15_vip_ambush");
+            var input = Object.FindAnyObjectByType<WorldMapInput>();
+            input.Flee();
+            Assert.AreEqual(2, state.Cargo);
+            yield return new WaitForSeconds(0.3f);
+            yield return Snap("16_fled");
+            float end = Time.realtimeSinceStartup + 15f;
+            while (state.CurrentCity != "Demirgecit" && Time.realtimeSinceStartup < end)
+                yield return null;
+            Assert.IsTrue(input.TravelTo(WorldMapInput.FindCity("Tuzla")));
+            end = Time.realtimeSinceStartup + 15f;
+            while (!input.AmbushShown && Time.realtimeSinceStartup < end)
+                yield return null;
+            input.Flee();
+            Assert.AreEqual(1, state.Cargo);
+            end = Time.realtimeSinceStartup + 15f;
+            while (state.Ended == null && Time.realtimeSinceStartup < end)
+                yield return null;
+            Assert.AreEqual("Zafer!", state.Ended, "the envoy made it before the Blood Moon");
+            yield return Snap("17_victory");
+
+            // Run 2: fight, Auto-Arrange, the leader falls.
+            yield return VipRun(state);
+            state.Formation = new[] { 2, 1, 0 };
+            yield return ToAmbush("Tuzla");
+            Object.FindAnyObjectByType<WorldMapInput>().Fight();
+            yield return WaitForScene(SceneNames.Battle);
+            Time.timeScale = 4f;
+            try
+            {
+                var view = Object.FindAnyObjectByType<BattleView>();
+                yield return null;
+                yield return Snap("18a_before_auto_arrange");
+                Assert.IsTrue(view.AutoArrange());
+                yield return new WaitForSeconds(1f);
+                yield return Snap("18b_auto_arrange");
+                int leader = -1;
+                for (int i = 0; i < view.Battle.Fighters.Length; i++)
+                    if (view.Battle.Fighters[i].Leader)
+                        leader = i;
+                Assert.AreEqual(0, view.Battle.Rank(leader), "the leader has the most HP, so he leads");
+                view.Battle.Fighters[leader].Hp = 1; // the first blow takes him down
+                yield return AutoPlay(view);
+                Assert.AreEqual(Outcome.Lost, view.Battle.Outcome);
+                yield return Snap("19_leader_fell");
+                view.Finish();
+                yield return null;
+                Assert.AreEqual("Kervan Düştü", state.Ended);
+                yield return Snap("20_leader_end");
+            }
+            finally
+            {
+                Time.timeScale = 1f;
+            }
+
+            // Run 3: on the road past the envoy's deadline → Blood Moon.
+            yield return VipRun(state);
+            yield return Press();
+            yield return WaitForScene(SceneNames.WorldMap);
+            Assert.IsTrue(Object.FindAnyObjectByType<WorldMapInput>().TravelTo(WorldMapInput.FindCity("Tuzla")));
+            yield return null;
+            yield return Snap("21a_vip_storm_warning");
+            state.QuestTravelled = state.Inn.Active.Deadline + 1;
+            Assert.IsTrue(state.CheckLost());
+            yield return Snap("21_blood_moon");
+            state.NewRun();
+            yield return null;
+            yield return WaitForScene(SceneNames.Inn);
         }
     }
 }

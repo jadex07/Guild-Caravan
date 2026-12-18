@@ -115,6 +115,15 @@ namespace Game.Simulation
             return true;
         }
 
+        /// <summary>Formation: sorts the party's chain in place (stable linked-list merge sort).</summary>
+        public bool SortParty(Comparison<int> cmp)
+        {
+            if (!Arranging)
+                return false;
+            party.MergeSort(cmp);
+            return true;
+        }
+
         /// <summary>Formation: any two party members trade places, neighbours or not.</summary>
         public bool SwapParty(int a, int b)
         {

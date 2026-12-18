@@ -120,7 +120,10 @@ namespace Game.Runtime
             }
 
             if (GameState.Instance.Ended != null)
+            {
+                prompt.SetActive(false); // the end screen takes over; no notice shows through it
                 return;
+            }
             if (destination != null)
                 Drive();
 
@@ -177,7 +180,7 @@ namespace Game.Runtime
             map.ClearWeather();
             GameState.Instance.StormRoad = -1;
             int reward = GameState.Instance.Arrive(arrived.cityName);
-            if (reward > 0)
+            if (reward > 0 && GameState.Instance.Ended == null)
                 Notice("Görev teslim edildi:  +" + reward + " altın");
         }
 
@@ -276,7 +279,9 @@ namespace Game.Runtime
             if (left == shownLeft)
                 return;
             shownLeft = left;
-            routeText.text = routeNote + "\nKanlı Ay: kalan " + left + " birim";
+            // Every trip over more than one road meets a storm a quarter of the way; the detour can miss the deadline.
+            string warn = route != null && route.Length > 2 ? "   ·   Uyarı: çok duraklı rotada fırtına çıkar, elçiyi şehir şehir götür" : "";
+            routeText.text = routeNote + "\nKanlı Ay: kalan " + left + " birim" + warn;
         }
 
         private void CaveEntrance()
@@ -296,6 +301,7 @@ namespace Game.Runtime
             SaveTrip();
             GameState.Instance.Cave = cave;
             GameState.Instance.CaveRoom = 0;
+            GameState.Instance.CaveHp = null;
             SceneManager.LoadScene(SceneNames.Battle);
         }
 
@@ -407,6 +413,7 @@ namespace Game.Runtime
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1600f, 900f);
 
+            MakeCityNames(canvasGo.transform, font);
             Image panel = SceneNav.Panel(canvasGo.transform, "Prompt", new Vector2(0.5f, 0.5f), new Vector2(-330f, -60f), new Vector2(660f, 190f));
             prompt = panel.gameObject;
             promptText = SceneNav.Label(panel.transform, font, 28, TextAnchor.UpperCenter);
@@ -428,6 +435,26 @@ namespace Game.Runtime
             routePanel = rp.gameObject;
             routeText = SceneNav.Label(rp.transform, font, 22, TextAnchor.MiddleCenter);
             routePanel.SetActive(false);
+        }
+
+        /// <summary>Each city's name under it. The map camera does not move, so the anchors are worked out once.</summary>
+        private void MakeCityNames(Transform canvas, Font font)
+        {
+            if (cam == null)
+                return;
+            foreach (City c in cities)
+            {
+                Vector3 vp = cam.WorldToViewportPoint(c.transform.position);
+                Text t = SceneNav.Label(canvas, font, 24, TextAnchor.MiddleCenter);
+                var rt = (RectTransform)t.transform;
+                rt.anchorMin = rt.anchorMax = new Vector2(vp.x, vp.y);
+                rt.sizeDelta = new Vector2(240f, 34f);
+                rt.anchoredPosition = new Vector2(0f, -58f);
+                t.text = c.cityName;
+                t.fontStyle = FontStyle.Bold;
+                t.raycastTarget = false; // clicks go through to the city
+                t.gameObject.AddComponent<Outline>().effectColor = new Color(0f, 0f, 0f, 0.9f);
+            }
         }
 
         private static Image MakeButton(Transform parent, Font font, float x, string text, UnityEngine.Events.UnityAction onClick)

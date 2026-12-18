@@ -31,6 +31,8 @@ namespace Game.Runtime
         /// <summary>The cave being explored and the room being fought (0 = first); null outside a cave.</summary>
         public CaveData Cave;
         public int CaveRoom;
+        /// <summary>Party HP at the end of the last cave room, by roster index; the next room starts with it.</summary>
+        public int[] CaveHp;
         /// <summary>The cave's treasure is taken; its entrance is not offered again this run.</summary>
         public bool CaveCleared;
 
@@ -104,6 +106,7 @@ namespace Game.Runtime
             Ended = null;
             Cave = null;
             CaveRoom = 0;
+            CaveHp = null;
             CaveCleared = false;
             SeedInn();
             GetComponent<SceneNav>().HideEnd();

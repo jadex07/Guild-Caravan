@@ -70,6 +70,11 @@ namespace Game.Runtime
                 CaveLook();
             }
             Battle = encounter.ToBattle();
+            // Deeper in the cave the party carries its wounds; the fallen get back up with 1 HP.
+            int[] carried = InCave ? GameState.Instance.CaveHp : null;
+            for (int i = 0; carried != null && i < carried.Length; i++)
+                if (Battle.Fighters[i].Side == Side.Party)
+                    Battle.Fighters[i].Hp = Mathf.Max(1, carried[i]);
             cam = Camera.main;
             font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             shownHp = new int[fighters.Length];
@@ -194,7 +199,12 @@ namespace Game.Runtime
                 return;
             bool ally = Battle.Fighters[target].Side == Battle.Current.Side;
             if (!Act(ally ? Move.Swap : Move.Attack, target))
-                status.text = ally ? "Sadece yanındaki dostla yer değiştirebilir." : Battle.Current.Name + " oraya ulaşamıyor.";
+            {
+                // Keep the right target in sight: the refused click replaces the hint line that named it.
+                int reach = Battle.TargetOf(Battle.CurrentIndex);
+                status.text = ally ? "Sadece yanındaki dostla yer değiştirebilir."
+                    : Battle.Current.Name + " oraya ulaşamıyor." + (reach >= 0 ? "  Hedef: " + Battle.Fighters[reach].Name + "." : "");
+            }
         }
 
         /// <summary>The fighter clicked this frame, or -1.</summary>
@@ -242,7 +252,7 @@ namespace Game.Runtime
             return true;
         }
 
-        /// <summary>Formation: Auto-Arrange, toughest in front (hybrid quick sort); undoable like any edit.</summary>
+        /// <summary>Formation: Auto-Arrange, toughest in front (linked-list merge sort); undoable like any edit.</summary>
         public bool AutoArrange()
         {
             if (!edits.Do(new AutoArrangeCommand(Battle)))
@@ -391,6 +401,9 @@ namespace Game.Runtime
                 return;
             GameState state = GameState.Instance;
             state.Gold += Battle.Reward;
+            state.CaveHp = new int[Battle.Fighters.Length];
+            for (int i = 0; i < state.CaveHp.Length; i++)
+                state.CaveHp[i] = Battle.Fighters[i].Hp;
             state.CaveRoom++;
             SceneManager.LoadScene(SceneNames.Battle);
         }
