@@ -132,7 +132,8 @@ namespace Game.Editor
         /// <summary>The road ambush fight.</summary>
         private static EncounterData TestAmbush()
         {
-            UnitData guard = UnitAsset("Guard", "Muhafız", "Guard", 40, 6, 3, Reach.Melee, Move.Defend);
+            UnitData guard = UnitAsset("Guard", "Lider Şövalye", "Guard", 40, 6, 3, Reach.Melee, Move.Defend);
+            guard.leader = true;
             UnitData archer = UnitAsset("Archer", "Okçu", "Archer", 26, 9, 5, Reach.Ranged);
             UnitData mage = UnitAsset("Mage", "Büyücü", "Mage", 22, 7, 4, Reach.Ranged, Move.Spell);
             UnitData goblin = UnitAsset("Goblin", "Goblin", "Goblin", 18, 4, 6, Reach.Melee);

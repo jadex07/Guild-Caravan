@@ -311,7 +311,7 @@ namespace Game.Runtime
             return true;
         }
 
-        /// <summary>Leaves the battle: back to the map with the reward, or to the inn after a defeat.</summary>
+        /// <summary>Leaves the battle: back to the map with the reward; a defeat means the Leader Knight fell and the run is lost.</summary>
         public void Finish()
         {
             GameState state = GameState.Instance;
@@ -322,9 +322,10 @@ namespace Game.Runtime
             }
             else
             {
-                state.CurrentCity = SceneNames.HomeCity;
                 state.TripTo = null; // the trip is lost with the fight
-                SceneManager.LoadScene(SceneNames.Inn);
+                hudCanvas.gameObject.SetActive(false);
+                enabled = false;
+                state.CheckLost(leaderAlive: false);
             }
         }
 
@@ -450,8 +451,8 @@ namespace Game.Runtime
             if (over)
             {
                 resultText.text = outcome == Outcome.Won ? "Zafer!  +" + Battle.Reward + " altın\n<size=22>" + lootNote + "</size>"
-                    : Battle.CanUndo ? "Yenilgi... Zaman Rünü ile geri sarabilirsin." : "Yenilgi... Kervan hana döner.";
-                result.GetComponentInChildren<Text>().text = outcome == Outcome.Won ? "Haritaya Dön" : "Hana Dön";
+                    : Battle.CanUndo ? "Lider Şövalye düştü!  Zaman Rünü ile geri sarabilirsin." : "Lider Şövalye düştü...";
+                result.GetComponentInChildren<Text>().text = outcome == Outcome.Won ? "Haritaya Dön" : "Bitir";
             }
         }
 
@@ -524,7 +525,7 @@ namespace Game.Runtime
             bool party = Battle.Fighters[i].Side == Side.Party;
             Image fill = new GameObject("Fill", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
             fill.transform.SetParent(bg.transform, false);
-            fill.color = party ? new Color(0.35f, 0.8f, 0.35f) : new Color(0.85f, 0.25f, 0.2f);
+            fill.color = Battle.Fighters[i].Leader ? new Color(0.95f, 0.75f, 0.2f) : party ? new Color(0.35f, 0.8f, 0.35f) : new Color(0.85f, 0.25f, 0.2f);
             var frt = (RectTransform)fill.transform;
             frt.anchorMin = Vector2.zero;
             frt.anchorMax = Vector2.one;

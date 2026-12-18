@@ -60,7 +60,8 @@ Update'te çöp yok, veri ScriptableObject'te, testsiz merge yok, her koleksiyon
   - [x] `RoadMap`: 6 yol (`RoadData` asset), BFS en az yol, Dijkstra (MinHeap) en kısa yol; haritada toprak yollar ve sarı rota çizgisi
   - [x] Fırtına önümüzdeki yolu 4 kat zorlaştırır, Dijkstra rotayı yeniden hesaplar; savaştan sonra rota kaldığı yerden sürer
   - [x] Oynanabilir demo: han → görev → rota → fırtına/pusu → savaş/kaç → teslim → pazar → liderlik
-  - [ ] (İsteğe bağlı) Kazanma/kaybetme koşulları (Lider Şövalye, yük birimleri, Kanlı Ay süresi), mağara
+  - [x] Kazanma/kaybetme (`Verdict`): Lider Şövalye düşerse, 3 vagon da pusularda giderse ya da VIP elçinin Kanlı Ay süresi (120 birim) dolarsa kaybedilir; elçiyi Tuzla'ya en az 1 vagonla götürmek kazandırır. Sonuç ekranı + Yeniden Başla (liderlik tablosu kalır)
+  - [ ] (İsteğe bağlı) Mağara
 - [ ] **Ek (README dışı, sonra):** `CityData` (seed) + `CityBuilder`, kaydet/yükle, ana menü, build
 
 ## Bilinen küçük işler

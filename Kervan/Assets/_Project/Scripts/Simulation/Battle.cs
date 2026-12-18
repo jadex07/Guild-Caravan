@@ -24,6 +24,8 @@ namespace Game.Simulation
         public readonly Reach Reach;
         public int Hp;
         public bool Defending;
+        /// <summary>The Leader Knight: when it falls the battle, and the run, is lost.</summary>
+        public bool Leader;
 
         public Fighter(string name, Side side, int hp, int power, int speed, Move special = Move.Attack, Reach reach = Reach.Melee)
         {
@@ -158,7 +160,11 @@ namespace Game.Simulation
                 bool party = false, enemy = false;
                 foreach (Fighter f in Fighters)
                 {
-                    if (!f.Alive) continue;
+                    if (!f.Alive)
+                    {
+                        if (f.Leader) return Outcome.Lost;
+                        continue;
+                    }
                     if (f.Side == Side.Party) party = true;
                     else enemy = true;
                 }

@@ -10,13 +10,16 @@ namespace Game.Simulation
         public readonly int Reward;
         /// <summary>A royal envoy: goes ahead of everyone who is not one.</summary>
         public readonly bool Vip;
+        /// <summary>Blood Moon: the most road the caravan may cover from taking the quest to delivering it; 0 for none.</summary>
+        public readonly int Deadline;
 
-        public Quest(string title, string destination, int reward, bool vip = false)
+        public Quest(string title, string destination, int reward, bool vip = false, int deadline = 0)
         {
             Title = title;
             Destination = destination;
             Reward = reward;
             Vip = vip;
+            Deadline = deadline;
         }
     }
 

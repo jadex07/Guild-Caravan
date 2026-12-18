@@ -16,8 +16,10 @@ namespace Game.Runtime
         public Move special = Move.Attack;
         [Tooltip("Melee hits only front to front; ranged hits the enemy opposite.")]
         public Reach reach = Reach.Melee;
+        [Tooltip("The Leader Knight: the run is lost when it falls.")]
+        public bool leader;
 
         public Fighter ToFighter(Side side, string suffix) =>
-            new Fighter(displayName + suffix, side, hp, power, speed, special, reach);
+            new Fighter(displayName + suffix, side, hp, power, speed, special, reach) { Leader = leader };
     }
 }
