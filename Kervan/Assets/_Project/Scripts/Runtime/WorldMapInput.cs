@@ -22,6 +22,9 @@ namespace Game.Runtime
         /// <summary>The fight a road ambush starts. Set by the scene builder.</summary>
         public EncounterData ambush;
 
+        /// <summary>The cave whose entrance lies on one of the roads. Set by the scene builder.</summary>
+        public CaveData cave;
+
         /// <summary>Which cities the roads join. Set by the scene builder.</summary>
         public RoadData roads;
 
@@ -40,12 +43,14 @@ namespace Game.Runtime
         private readonly EventScheduler events = new EventScheduler();
 
         private GameObject prompt, choices, routePanel;
-        private Text promptText, routeText;
+        private Text promptText, routeText, leftText, rightText;
+        private bool caveAsk;
         private float noticeUntil;
         private string routeNote;
         private int shownLeft = int.MinValue;
 
-        public bool AmbushShown => choices != null && choices.activeSelf && prompt.activeSelf;
+        public bool AmbushShown => choices != null && choices.activeSelf && prompt.activeSelf && !caveAsk;
+        public bool CaveShown => choices != null && choices.activeSelf && prompt.activeSelf && caveAsk;
         public bool Travelling => destination != null;
         public RoadMap Map => map;
 
@@ -92,7 +97,13 @@ namespace Game.Runtime
                 City dest = FindCity(state.TripTo), next = FindCity(state.TripNext);
                 state.TripTo = null;
                 if (dest != null && next != null)
+                {
                     Plan(map.IndexOf(next.cityName), dest, state.TripTravelled);
+                    for (int i = 0; i < state.TripEvents.Length; i++)
+                        events.Schedule(state.TripEvents[i], state.TripEventAt[i]);
+                }
+                state.TripEvents = new RoadEvent[0];
+                state.TripEventAt = new float[0];
                 return;
             }
             City here = FindCity(state.CurrentCity);
@@ -144,6 +155,8 @@ namespace Game.Runtime
             {
                 if (e == RoadEvent.Storm)
                     Storm();
+                else if (e == RoadEvent.Cave)
+                    CaveEntrance();
                 else if (ambush != null)
                     Ambush();
             }
@@ -185,6 +198,12 @@ namespace Game.Runtime
             if (route.Length > 2)
                 events.Schedule(RoadEvent.Storm, total * 0.25f);
             events.Schedule(RoadEvent.Ambush, total * 0.5f);
+            if (cave != null && !GameState.Instance.CaveCleared)
+            {
+                float at = map.DistanceAlong(route, route.Length, map.IndexOf(cave.roadA), map.IndexOf(cave.roadB), cave.along);
+                if (at >= 0f)
+                    events.Schedule(RoadEvent.Cave, at);
+            }
             GameState.Instance.CurrentCity = "Yolda";
             return true;
         }
@@ -239,6 +258,9 @@ namespace Game.Runtime
         private void Ambush()
         {
             caravan.Paused = true;
+            caveAsk = false;
+            leftText.text = "Kaç";
+            rightText.text = "Savaş";
             int loss = FleeLoss();
             Show("Goblin pususu!  Güçleri " + EncounterData.Power(ambush.enemies) + ", kervanın " + EncounterData.Power(ambush.party)
                 + ".\nKaçarsan " + loss + " altın ve 1 yük vagonu kaybedersin.", true);
@@ -255,6 +277,52 @@ namespace Game.Runtime
                 return;
             shownLeft = left;
             routeText.text = routeNote + "\nKanlı Ay: kalan " + left + " birim";
+        }
+
+        private void CaveEntrance()
+        {
+            caravan.Paused = true;
+            caveAsk = true;
+            leftText.text = "Girme";
+            rightText.text = "Gir";
+            Show("Mağara girişi: " + cave.displayName + " (" + cave.rooms.Length + " oda).\nOda oda savaş; sonunda hazine.", true);
+        }
+
+        /// <summary>Cave choice: go in; the caravan waits on the road and the trip goes on after the cave.</summary>
+        public void EnterCave()
+        {
+            if (!CaveShown)
+                return;
+            SaveTrip();
+            GameState.Instance.Cave = cave;
+            GameState.Instance.CaveRoom = 0;
+            SceneManager.LoadScene(SceneNames.Battle);
+        }
+
+        /// <summary>Cave choice: drive past it.</summary>
+        public void SkipCave()
+        {
+            if (!CaveShown)
+                return;
+            caravan.Paused = false;
+            Notice("Mağarayı geride bıraktın.");
+        }
+
+        /// <summary>Keeps the trip, and the road events still ahead, for when the caravan comes back from a fight.</summary>
+        private void SaveTrip()
+        {
+            GameState state = GameState.Instance;
+            state.TripTo = destination.cityName;
+            state.TripNext = map.City(route[leg]);
+            state.TripAt = caravan.transform.position;
+            state.TripTravelled = travelled;
+            state.TripEvents = new RoadEvent[events.Count];
+            state.TripEventAt = new float[events.Count];
+            for (int i = 0; events.Next(out RoadEvent e, out float at); i++)
+            {
+                state.TripEvents[i] = e;
+                state.TripEventAt[i] = at;
+            }
         }
 
         private void DrawRoute()
@@ -309,11 +377,8 @@ namespace Game.Runtime
         {
             if (!AmbushShown)
                 return;
-            GameState state = GameState.Instance;
-            state.TripTo = destination.cityName;
-            state.TripNext = map.City(route[leg]);
-            state.TripAt = caravan.transform.position;
-            state.TripTravelled = travelled;
+            SaveTrip();
+            GameState.Instance.Cave = null;
             SceneManager.LoadScene(SceneNames.Battle);
         }
 
@@ -353,8 +418,10 @@ namespace Game.Runtime
             crt.anchorMin = Vector2.zero;
             crt.anchorMax = Vector2.one;
             crt.offsetMin = crt.offsetMax = Vector2.zero;
-            MakeButton(crt, font, -250f, "Kaç", Flee);
-            MakeButton(crt, font, 10f, "Savaş", Fight).color = new Color(0.45f, 0.2f, 0.12f, 0.95f);
+            leftText = MakeButton(crt, font, -250f, "Kaç", () => { if (caveAsk) SkipCave(); else Flee(); }).GetComponentInChildren<Text>();
+            Image right = MakeButton(crt, font, 10f, "Savaş", () => { if (caveAsk) EnterCave(); else Fight(); });
+            right.color = new Color(0.45f, 0.2f, 0.12f, 0.95f);
+            rightText = right.GetComponentInChildren<Text>();
             prompt.SetActive(false);
 
             Image rp = SceneNav.Panel(canvasGo.transform, "Route", new Vector2(0.5f, 0f), new Vector2(-560f, 110f), new Vector2(1120f, 72f));

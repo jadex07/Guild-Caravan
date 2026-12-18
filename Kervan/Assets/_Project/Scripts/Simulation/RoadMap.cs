@@ -57,6 +57,23 @@ namespace Game.Simulation
         }
 
         /// <summary>The road joining two cities, or -1.</summary>
+        /// <summary>
+        /// How far along the first <paramref name="n"/> cities of <paramref name="path"/> the spot <paramref name="t"/> of the
+        /// way from <paramref name="a"/> to <paramref name="b"/> lies; -1 when the path does not use that road. O(n).
+        /// </summary>
+        public float DistanceAlong(int[] path, int n, int a, int b, float t)
+        {
+            float done = 0f;
+            for (int i = 0; i + 1 < n; i++)
+            {
+                float len = Cost(RoadBetween(path[i], path[i + 1]));
+                if (path[i] == a && path[i + 1] == b) return done + t * len;
+                if (path[i] == b && path[i + 1] == a) return done + (1f - t) * len;
+                done += len;
+            }
+            return -1f;
+        }
+
         public int RoadBetween(int a, int b)
         {
             for (int r = 0; r < RoadCount; r++)
@@ -152,7 +169,7 @@ namespace Game.Simulation
         }
     }
 
-    public enum RoadEvent { Ambush, Storm }
+    public enum RoadEvent { Ambush, Storm, Cave }
 
     /// <summary>
     /// Road events waiting for the caravan, keyed by the distance at which they happen, on a
@@ -177,6 +194,13 @@ namespace Game.Simulation
             }
             e = default;
             return false;
+        }
+
+        /// <summary>Takes the nearest event whether due or not, to keep it across a scene change.</summary>
+        public bool Next(out RoadEvent e, out float atDistance)
+        {
+            atDistance = events.Count > 0 ? events.PeekPriority() : 0f;
+            return events.TryPop(out e);
         }
 
         public void Clear() => events.Clear();

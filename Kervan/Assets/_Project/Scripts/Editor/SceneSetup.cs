@@ -20,6 +20,7 @@ namespace Game.Editor
             if (AssetDatabase.FindAssets("t:Prefab", new[] { "Assets/_Project/Prefabs/Units" }).Length == 0)
                 CharacterAssembler.BuildAll();
             BuildBoot();
+            GoblinCave();
             WorldMapSceneBuilder.Build();
             BuildCity();
             BuildBattle();
@@ -159,6 +160,53 @@ namespace Game.Editor
             };
             EditorUtility.SetDirty(e);
             AssetDatabase.SaveAssets();
+            return e;
+        }
+
+        /// <summary>The cave on the Han–Yesilvadi road: three goblins, then the goblins' guard with the treasure.</summary>
+        private static CaveData GoblinCave()
+        {
+            EncounterData ambush = TestAmbush();
+            UnitData goblin = ambush.enemies[0], imp = ambush.enemies[2];
+            EncounterData first = Encounter("CaveRoom1", ambush.party, new[] { goblin, goblin, goblin }, 20, new LootData[0]);
+            EncounterData last = Encounter("CaveRoom2", ambush.party, new[] { goblin, goblin, imp }, 40, new[]
+            {
+                LootAsset("CrystalCrown", "Kristal Taç", 60, 2),
+                LootAsset("OldMap", "Eski Harita", 35, 1)
+            });
+
+            string path = Data + "Caves/GoblinCave.asset";
+            AssetUtil.EnsureFolder(Data + "Caves");
+            var cave = AssetDatabase.LoadAssetAtPath<CaveData>(path);
+            if (cave == null)
+            {
+                cave = ScriptableObject.CreateInstance<CaveData>();
+                AssetDatabase.CreateAsset(cave, path);
+            }
+            cave.displayName = "Goblin İni";
+            cave.rooms = new[] { first, last };
+            cave.roadA = SceneNames.HomeCity;
+            cave.roadB = "Yesilvadi";
+            cave.along = 0.75f;
+            EditorUtility.SetDirty(cave);
+            AssetDatabase.SaveAssets();
+            return cave;
+        }
+
+        private static EncounterData Encounter(string file, UnitData[] party, UnitData[] enemies, int reward, LootData[] loot)
+        {
+            string path = Data + "Encounters/" + file + ".asset";
+            var e = AssetDatabase.LoadAssetAtPath<EncounterData>(path);
+            if (e == null)
+            {
+                e = ScriptableObject.CreateInstance<EncounterData>();
+                AssetDatabase.CreateAsset(e, path);
+            }
+            e.party = party;
+            e.enemies = enemies;
+            e.reward = reward;
+            e.loot = loot;
+            EditorUtility.SetDirty(e);
             return e;
         }
 

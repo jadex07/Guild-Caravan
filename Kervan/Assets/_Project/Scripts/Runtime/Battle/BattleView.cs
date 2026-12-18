@@ -30,7 +30,7 @@ namespace Game.Runtime
 
         private Font font;
         private Text status;
-        private Button special, rune, result;
+        private Button special, rune, result, leave;
         private GameObject arrangeButtons;
         private int selected = -1;
         private readonly FormationEditHistory edits = new FormationEditHistory();
@@ -57,8 +57,18 @@ namespace Game.Runtime
         private readonly Vector3[] popupAt = new Vector3[12];
         private readonly float[] popupAge = new float[12];
 
+        /// <summary>The room being fought when in a cave, with rooms still after it.</summary>
+        public bool MoreRooms => InCave && GameState.Instance.CaveRoom + 1 < GameState.Instance.Cave.rooms.Length;
+        public bool InCave => GameState.Instance.Cave != null;
+
         private void Start()
         {
+            if (InCave)
+            {
+                encounter = GameState.Instance.Cave.rooms[GameState.Instance.CaveRoom];
+                SwapEnemies();
+                CaveLook();
+            }
             Battle = encounter.ToBattle();
             cam = Camera.main;
             font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
@@ -86,6 +96,47 @@ namespace Game.Runtime
             }
             MakeHud();
             popupPool = new ObjectPool<Text>(MakePopup, popups.Length);
+        }
+
+        /// <summary>A cave room brings its own enemies: their models take the spots of the scene's.</summary>
+        private void SwapEnemies()
+        {
+            for (int k = 0; k < encounter.enemies.Length && encounter.party.Length + k < fighters.Length; k++)
+            {
+                int i = encounter.party.Length + k;
+                Transform old = fighters[i].transform;
+                GameObject go = Instantiate(encounter.enemies[k].prefab, old.position, old.rotation, old.parent);
+                var col = go.AddComponent<CapsuleCollider>();
+                col.center = new Vector3(0f, 0.9f, 0f);
+                col.height = 1.8f;
+                col.radius = 0.45f;
+                fighters[i] = go.GetComponent<Animator>();
+                old.gameObject.SetActive(false);
+                Destroy(old.gameObject);
+            }
+        }
+
+        /// <summary>Cold stone and dark: the clearing dimmed into a cave, the trees lost in the fog.</summary>
+        private static void CaveLook()
+        {
+            RenderSettings.ambientSkyColor = new Color(0.22f, 0.26f, 0.36f);
+            RenderSettings.ambientEquatorColor = new Color(0.16f, 0.18f, 0.24f);
+            RenderSettings.ambientGroundColor = new Color(0.08f, 0.08f, 0.1f);
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogColor = new Color(0.05f, 0.06f, 0.09f);
+            RenderSettings.fogDensity = 0.07f;
+            foreach (Light l in FindObjectsByType<Light>(FindObjectsSortMode.None))
+            {
+                l.intensity *= 0.45f;
+                l.color = new Color(0.65f, 0.75f, 1f);
+            }
+            Camera c = Camera.main;
+            c.clearFlags = CameraClearFlags.SolidColor;
+            c.backgroundColor = RenderSettings.fogColor;
+            GameObject ground = GameObject.Find("Ground");
+            if (ground != null)
+                ground.GetComponent<Renderer>().material.color = new Color(0.33f, 0.34f, 0.36f);
         }
 
         private Text MakePopup()
@@ -318,15 +369,30 @@ namespace Game.Runtime
             if (Battle.Outcome == Outcome.Won)
             {
                 state.Gold += Battle.Reward;
+                if (InCave && !MoreRooms)
+                    state.CaveCleared = true;
+                state.Cave = null;
                 SceneManager.LoadScene(SceneNames.WorldMap);
             }
             else
             {
                 state.TripTo = null; // the trip is lost with the fight
+                state.Cave = null;
                 hudCanvas.gameObject.SetActive(false);
                 enabled = false;
                 state.CheckLost(leaderAlive: false);
             }
+        }
+
+        /// <summary>Cave, room won: on to the next room.</summary>
+        public void NextRoom()
+        {
+            if (Battle.Outcome != Outcome.Won || !MoreRooms)
+                return;
+            GameState state = GameState.Instance;
+            state.Gold += Battle.Reward;
+            state.CaveRoom++;
+            SceneManager.LoadScene(SceneNames.Battle);
         }
 
         /// <summary>Sends every standing fighter to the spot of its rank, counting only those still shown alive.</summary>
@@ -450,9 +516,13 @@ namespace Game.Runtime
             status.transform.parent.gameObject.SetActive(!over);
             if (over)
             {
-                resultText.text = outcome == Outcome.Won ? "Zafer!  +" + Battle.Reward + " altın\n<size=22>" + lootNote + "</size>"
+                bool more = outcome == Outcome.Won && MoreRooms;
+                string won = !InCave ? "Zafer!" : more ? "Oda " + (GameState.Instance.CaveRoom + 1) + "/" + GameState.Instance.Cave.rooms.Length + " temizlendi!" : "Hazine!";
+                resultText.text = outcome == Outcome.Won ? won + "  +" + Battle.Reward + " altın\n<size=22>" + (more ? "Daha derine mi, dışarı mı?" : lootNote) + "</size>"
                     : Battle.CanUndo ? "Lider Şövalye düştü!  Zaman Rünü ile geri sarabilirsin." : "Lider Şövalye düştü...";
-                result.GetComponentInChildren<Text>().text = outcome == Outcome.Won ? "Haritaya Dön" : "Bitir";
+                result.GetComponentInChildren<Text>().text = more ? "Devam" : outcome == Outcome.Won ? "Haritaya Dön" : "Bitir";
+                leave.gameObject.SetActive(more);
+                ((RectTransform)result.transform).anchoredPosition = new Vector2(more ? 10f : -150f, 24f);
             }
         }
 
@@ -497,9 +567,10 @@ namespace Game.Runtime
             resultPanel = panel.gameObject;
             resultText = SceneNav.Label(panel.transform, font, 40, TextAnchor.UpperCenter);
             ((RectTransform)resultText.transform).offsetMax = new Vector2(0f, -30f);
-            result = MakeButton(panel.transform, new Vector2(-150f, 24f), new Vector2(300f, 64f), Finish, out _);
-            RectTransform rt = (RectTransform)result.transform;
-            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
+            result = MakeButton(panel.transform, new Vector2(-150f, 24f), new Vector2(300f, 64f), () => { if (MoreRooms) NextRoom(); else Finish(); }, out _);
+            leave = MakeButton(panel.transform, new Vector2(-310f, 24f), new Vector2(300f, 64f), Finish, out Text leaveText);
+            leaveText.text = "Çık";
+            leave.gameObject.SetActive(false);
             resultPanel.SetActive(false);
         }
 
