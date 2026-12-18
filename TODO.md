@@ -52,11 +52,15 @@ Update'te çöp yok, veri ScriptableObject'te, testsiz merge yok, her koleksiyon
   - [x] Auto-Arrange (hybrid quick, en çok canlı öne) — diziliş ekranında "Otomatik Diz", Ctrl+Z ile geri alınır
   - [x] Liderlik tablosu (Menü): en kazançlı 5 yolculuk, `TopK` ile
   - [ ] (İsteğe bağlı) Linked-list merge sort
-- [ ] **Sprint 6 – Vertical Slice:**
+- [x] **Sprint 6 – Vertical Slice:**
   - [x] `RingBufferDeque` + `TimeRune` (son 10 hamle, zero-GC, 3 hak, yenilgiyi de geri sarar)
-  - [ ] `MinHeap<TItem, TPriority>` → `EventScheduler` (VIP elçiler, zamanı gelen olaylar)
-  - [ ] BFS + Dijkstra → `RoutePlanner` (fırtınalı yolları dolaşan rota)
-  - [ ] Oynanabilir demo
+  - [x] `MinHeap<TItem, TPriority>` (eşit öncelikte ilk gelen önce) + testler + Big-O
+  - [x] `EventScheduler` (MinHeap, mesafeye göre): yolun 1/4'ünde fırtına (çok yollu rotada), yarısında pusu
+  - [x] VIP Kraliyet Elçisi: `InnQueue` içinde MinHeap ile sıranın önüne geçer (görev tablosunda [VIP])
+  - [x] `RoadMap`: 6 yol (`RoadData` asset), BFS en az yol, Dijkstra (MinHeap) en kısa yol; haritada toprak yollar ve sarı rota çizgisi
+  - [x] Fırtına önümüzdeki yolu 4 kat zorlaştırır, Dijkstra rotayı yeniden hesaplar; savaştan sonra rota kaldığı yerden sürer
+  - [x] Oynanabilir demo: han → görev → rota → fırtına/pusu → savaş/kaç → teslim → pazar → liderlik
+  - [ ] (İsteğe bağlı) Kazanma/kaybetme koşulları (Lider Şövalye, yük birimleri, Kanlı Ay süresi), mağara
 - [ ] **Ek (README dışı, sonra):** `CityData` (seed) + `CityBuilder`, kaydet/yükle, ana menü, build
 
 ## Bilinen küçük işler

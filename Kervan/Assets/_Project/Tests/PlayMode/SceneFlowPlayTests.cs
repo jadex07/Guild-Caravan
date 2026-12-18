@@ -114,6 +114,7 @@ namespace Game.Tests.PlayMode
             Assert.IsNull(inn.Active, "the quest is handed over on arrival");
             Assert.AreEqual(gold - loss + 40, GameState.Instance.Gold);
             Assert.AreEqual(3, inn.Count, "a delivery brings the next quest to the inn");
+            Assert.IsTrue(inn[0].Vip, "the royal envoy that just came goes ahead of the line");
             yield return Snap("2_map_kumkale");
 
             yield return Press();
@@ -187,6 +188,10 @@ namespace Game.Tests.PlayMode
             float end = Time.realtimeSinceStartup + 10f;
             while (!input.AmbushShown && Time.realtimeSinceStartup < end)
                 yield return null;
+            Assert.IsTrue(input.AmbushShown);
+            Assert.GreaterOrEqual(GameState.Instance.StormRoad, 0, "a storm hit a quarter of the way");
+            StringAssert.Contains("Han", input.RouteAhead, "the storm sent the caravan round by Han");
+            yield return Snap("4c_storm_ambush");
             GameState.Instance.Formation = new[] { 2, 1, 0 }; // as if the last fight ended reversed
             input.Fight();
             yield return WaitForScene(SceneNames.Battle);
@@ -272,6 +277,7 @@ namespace Game.Tests.PlayMode
                 yield return null;
             Assert.AreEqual("Tuzla", GameState.Instance.CurrentCity, "the trip goes on after the fight");
             Assert.IsNull(GameState.Instance.TripTo);
+            Assert.AreEqual(-1, GameState.Instance.StormRoad, "the storm is over once the trip ends");
         }
     }
 }

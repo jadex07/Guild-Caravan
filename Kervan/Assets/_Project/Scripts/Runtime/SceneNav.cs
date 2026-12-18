@@ -343,7 +343,7 @@ namespace Game.Runtime
             ((RectTransform)board.transform).sizeDelta = new Vector2(420f, atInn ? 150f : 44f);
         }
 
-        private static string Describe(Quest q) => q.Title + " → " + q.Destination + "  (+" + q.Reward + " altın)";
+        private static string Describe(Quest q) => (q.Vip ? "[VIP] " : "") + q.Title + " → " + q.Destination + "  (+" + q.Reward + " altın)";
 
         internal static Image Panel(Transform parent, string name, Vector2 anchor, Vector2 pos, Vector2 size)
         {

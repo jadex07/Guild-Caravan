@@ -8,8 +8,11 @@ using UnityEngine.UI;
 namespace Game.Runtime
 {
     /// <summary>
-    /// Map clicks send the caravan to a city. Halfway along every trip goblins ambush it: flee and lose part of the
-    /// gold, or fight (the trip goes on after a won battle). Arriving hands over the carried quest.
+    /// Map clicks send the caravan to a city along the shortest road route (Dijkstra; BFS gives the fewest roads for
+    /// the route note). Road events wait on an <see cref="EventScheduler"/> by distance: a storm a quarter of the way
+    /// (multi-road trips) makes the road ahead four times harder and the route is worked out again; halfway, goblins
+    /// ambush the caravan: flee and lose part of the gold, or fight (the trip goes on after a won battle).
+    /// Arriving hands over the carried quest.
     /// </summary>
     public sealed class WorldMapInput : MonoBehaviour
     {
@@ -19,16 +22,62 @@ namespace Game.Runtime
         /// <summary>The fight a road ambush starts. Set by the scene builder.</summary>
         public EncounterData ambush;
 
-        private City pending;
-        private Vector3 tripStart;
-        private float halfwaySqr;
-        private bool ambushed;
+        /// <summary>Which cities the roads join. Set by the scene builder.</summary>
+        public RoadData roads;
 
-        private GameObject prompt, choices;
-        private Text promptText;
+        /// <summary>Draws the planned route. Set by the scene builder.</summary>
+        public LineRenderer routeLine;
+
+        private const float StormFactor = 4f;
+
+        private RoadMap map;
+        private City[] cities;              // by map index
+        private int[] route = new int[0];   // cities still ahead, route[leg] is the one being driven to
+        private int leg;
+        private City destination;
+        private float travelled;
+        private Vector3 lastPos;
+        private readonly EventScheduler events = new EventScheduler();
+
+        private GameObject prompt, choices, routePanel;
+        private Text promptText, routeText;
         private float noticeUntil;
 
         public bool AmbushShown => choices != null && choices.activeSelf && prompt.activeSelf;
+        public bool Travelling => destination != null;
+        public RoadMap Map => map;
+
+        /// <summary>Cities still to pass, the next one first. For tests and the route line.</summary>
+        public string RouteAhead
+        {
+            get
+            {
+                string s = "";
+                for (int i = leg; i < route.Length; i++)
+                    s += (s.Length > 0 ? " → " : "") + map.City(route[i]);
+                return s;
+            }
+        }
+
+        private void Awake()
+        {
+            City[] found = FindObjectsByType<City>(FindObjectsSortMode.None);
+            var names = new string[found.Length];
+            for (int i = 0; i < found.Length; i++)
+                names[i] = found[i].cityName;
+            map = new RoadMap(names);
+            cities = found;
+            if (roads != null)
+                foreach (RoadData.Road r in roads.roads)
+                {
+                    int a = map.IndexOf(r.a), b = map.IndexOf(r.b);
+                    if (a >= 0 && b >= 0)
+                        map.AddRoad(a, b, Flat(cities[a].transform.position - cities[b].transform.position).magnitude);
+                }
+            int storm = GameState.Instance.StormRoad;
+            if (storm >= 0 && storm < map.RoadCount)
+                map.SetWeather(storm, StormFactor);
+        }
 
         private void Start()
         {
@@ -36,12 +85,12 @@ namespace Game.Runtime
             GameState state = GameState.Instance;
             if (state.TripTo != null)
             {
-                // Back from an ambush fight: carry on from where it struck.
-                City dest = FindCity(state.TripTo);
-                state.TripTo = null;
+                // Back from an ambush fight: carry on from where it struck, towards the city it was driving to.
                 caravan.Teleport(state.TripAt);
-                if (dest != null && TravelTo(dest))
-                    ambushed = true;
+                City dest = FindCity(state.TripTo), next = FindCity(state.TripNext);
+                state.TripTo = null;
+                if (dest != null && next != null)
+                    Plan(map.IndexOf(next.cityName), dest, state.TripTravelled);
                 return;
             }
             City here = FindCity(state.CurrentCity);
@@ -57,23 +106,8 @@ namespace Game.Runtime
                 prompt.SetActive(false);
             }
 
-            if (pending != null && !ambushed && ambush != null
-                && (caravan.transform.position - tripStart).sqrMagnitude >= halfwaySqr)
-            {
-                ambushed = true;
-                caravan.Paused = true;
-                int loss = FleeLoss();
-                Show("Goblin pususu!  Güçleri " + EncounterData.Power(ambush.enemies) + ", kervanın " + EncounterData.Power(ambush.party)
-                    + ".\nKaçarsan " + loss + " altın kaybedersin.", true);
-            }
-
-            if (pending != null && !caravan.IsMoving)
-            {
-                int reward = GameState.Instance.Arrive(pending.cityName);
-                pending = null;
-                if (reward > 0)
-                    Notice("Görev teslim edildi:  +" + reward + " altın");
-            }
+            if (destination != null)
+                Drive();
 
             Mouse mouse = Mouse.current;
             if (mouse == null || !mouse.leftButton.wasPressedThisFrame || cam == null || caravan == null)
@@ -86,20 +120,131 @@ namespace Game.Runtime
                 TravelTo(city);
         }
 
-        /// <summary>Sends the caravan to <paramref name="city"/>; the arrival updates <see cref="GameState.CurrentCity"/>.</summary>
+        private void Drive()
+        {
+            Vector3 pos = caravan.transform.position;
+            travelled += Flat(pos - lastPos).magnitude;
+            lastPos = pos;
+
+            while (!caravan.Paused && events.Due(travelled, out RoadEvent e))
+            {
+                if (e == RoadEvent.Storm)
+                    Storm();
+                else if (ambush != null)
+                    Ambush();
+            }
+
+            if (caravan.IsMoving)
+                return;
+            if (leg < route.Length - 1)
+            {
+                leg++;
+                caravan.Go(cities[route[leg]].transform.position);
+                DrawRoute();
+                return;
+            }
+            City arrived = destination;
+            destination = null;
+            routeLine.positionCount = 0;
+            routePanel.SetActive(false);
+            map.ClearWeather();
+            GameState.Instance.StormRoad = -1;
+            int reward = GameState.Instance.Arrive(arrived.cityName);
+            if (reward > 0)
+                Notice("Görev teslim edildi:  +" + reward + " altın");
+        }
+
+        /// <summary>Sends the caravan to <paramref name="city"/> along the shortest route; the arrival updates <see cref="GameState.CurrentCity"/>.</summary>
         public bool TravelTo(City city)
         {
-            if (!caravan.Go(city.transform.position))
+            if (destination != null || caravan.IsMoving)
                 return false;
-            pending = city;
-            ambushed = false;
-            tripStart = caravan.transform.position;
-            Vector3 d = city.transform.position - tripStart;
-            d.y = 0f;
-            halfwaySqr = d.sqrMagnitude * 0.25f;
+            int from = map.IndexOf(GameState.Instance.CurrentCity);
+            if (from < 0 || city.cityName == GameState.Instance.CurrentCity)
+                return false;
+            if (!Plan(from, city, 0f))
+                return false;
+
+            float total = 0f;
+            for (int i = 0; i + 1 < route.Length; i++)
+                total += map.Cost(map.RoadBetween(route[i], route[i + 1]));
+            if (route.Length > 2)
+                events.Schedule(RoadEvent.Storm, total * 0.25f);
+            events.Schedule(RoadEvent.Ambush, total * 0.5f);
             GameState.Instance.CurrentCity = "Yolda";
             return true;
         }
+
+        /// <summary>Works out the route from city <paramref name="from"/> and starts driving to its next stop.</summary>
+        private bool Plan(int from, City dest, float alreadyTravelled)
+        {
+            var path = new int[map.CityCount];
+            int n = map.Dijkstra(from, map.IndexOf(dest.cityName), path, out float cost);
+            if (n == 0)
+                return false;
+            var fewest = new int[map.CityCount];
+            int hops = map.Bfs(from, map.IndexOf(dest.cityName), fewest) - 1;
+
+            route = new int[n];
+            System.Array.Copy(path, route, n);
+            // From a city the first stop is the next one; from the road (after a fight) it is the city being driven to.
+            leg = (cities[from].transform.position - caravan.transform.position).sqrMagnitude < 0.01f && n > 1 ? 1 : 0;
+            destination = dest;
+            travelled = alreadyTravelled;
+            lastPos = caravan.transform.position;
+            caravan.Go(cities[route[leg]].transform.position);
+
+            routeText.text = "Rota: " + Names(route, 0) + "   ·   Dijkstra: " + Mathf.RoundToInt(cost) + " birim   ·   BFS: en az " + hops + " yol";
+            routePanel.SetActive(true);
+            DrawRoute();
+            return true;
+        }
+
+        /// <summary>A storm hits the road after the next stop; the route from that stop is worked out again.</summary>
+        private void Storm()
+        {
+            if (leg + 1 >= route.Length)
+                return;
+            int road = map.RoadBetween(route[leg], route[leg + 1]);
+            map.SetWeather(road, StormFactor);
+            GameState.Instance.StormRoad = road;
+            string hit = map.City(route[leg]) + "–" + map.City(route[leg + 1]);
+            float done = travelled;
+            Vector3 going = cities[route[leg]].transform.position;
+            Plan(route[leg], destination, done);
+            // Plan restarts from the stop as if standing there; keep driving to it first.
+            leg = 0;
+            caravan.Go(going);
+            DrawRoute();
+            Notice("Fırtına!  " + hit + " yolu zorlaştı, rota yeniden hesaplandı.");
+        }
+
+        private void Ambush()
+        {
+            caravan.Paused = true;
+            int loss = FleeLoss();
+            Show("Goblin pususu!  Güçleri " + EncounterData.Power(ambush.enemies) + ", kervanın " + EncounterData.Power(ambush.party)
+                + ".\nKaçarsan " + loss + " altın kaybedersin.", true);
+        }
+
+        private void DrawRoute()
+        {
+            int n = route.Length - leg + 1;
+            routeLine.positionCount = n;
+            routeLine.SetPosition(0, caravan.transform.position + Vector3.up * 0.6f);
+            for (int i = leg; i < route.Length; i++)
+                routeLine.SetPosition(i - leg + 1, cities[route[i]].transform.position + Vector3.up * 0.6f);
+        }
+
+        private string Names(int[] path, int start)
+        {
+            string s = "";
+            for (int i = start; i < path.Length; i++)
+                s += (s.Length > 0 ? " → " : "") + map.City(path[i]);
+            return s;
+        }
+
+        private static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
 
         public static City FindCity(string cityName)
         {
@@ -109,7 +254,7 @@ namespace Game.Runtime
             return null;
         }
 
-        private int FleeLoss() => Ambush.FleeLoss(EncounterData.Power(ambush.enemies), EncounterData.Power(ambush.party), GameState.Instance.Gold);
+        private int FleeLoss() => Simulation.Ambush.FleeLoss(EncounterData.Power(ambush.enemies), EncounterData.Power(ambush.party), GameState.Instance.Gold);
 
         /// <summary>Ambush choice: pay the loss and drive on.</summary>
         public void Flee()
@@ -128,8 +273,10 @@ namespace Game.Runtime
             if (!AmbushShown)
                 return;
             GameState state = GameState.Instance;
-            state.TripTo = pending.cityName;
+            state.TripTo = destination.cityName;
+            state.TripNext = map.City(route[leg]);
             state.TripAt = caravan.transform.position;
+            state.TripTravelled = travelled;
             SceneManager.LoadScene(SceneNames.Battle);
         }
 
@@ -145,6 +292,7 @@ namespace Game.Runtime
             choices.SetActive(ask);
             ((RectTransform)prompt.transform).sizeDelta = new Vector2(660f, ask ? 190f : 76f);
             prompt.SetActive(true);
+            noticeUntil = ask ? 0f : noticeUntil;
         }
 
         private void MakePrompt()
@@ -171,6 +319,11 @@ namespace Game.Runtime
             MakeButton(crt, font, -250f, "Kaç", Flee);
             MakeButton(crt, font, 10f, "Savaş", Fight).color = new Color(0.45f, 0.2f, 0.12f, 0.95f);
             prompt.SetActive(false);
+
+            Image rp = SceneNav.Panel(canvasGo.transform, "Route", new Vector2(0.5f, 0f), new Vector2(-500f, 110f), new Vector2(1000f, 44f));
+            routePanel = rp.gameObject;
+            routeText = SceneNav.Label(rp.transform, font, 22, TextAnchor.MiddleCenter);
+            routePanel.SetActive(false);
         }
 
         private static Image MakeButton(Transform parent, Font font, float x, string text, UnityEngine.Events.UnityAction onClick)

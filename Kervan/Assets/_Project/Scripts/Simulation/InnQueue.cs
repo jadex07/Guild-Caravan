@@ -8,38 +8,51 @@ namespace Game.Simulation
         public readonly string Title;
         public readonly string Destination;
         public readonly int Reward;
+        /// <summary>A royal envoy: goes ahead of everyone who is not one.</summary>
+        public readonly bool Vip;
 
-        public Quest(string title, string destination, int reward)
+        public Quest(string title, string destination, int reward, bool vip = false)
         {
             Title = title;
             Destination = destination;
             Reward = reward;
+            Vip = vip;
         }
     }
 
     /// <summary>
-    /// The inn's first-come-first-served quest line on a <see cref="RingQueue{T}"/>; the caravan carries one quest at a time.
+    /// The inn's first-come-first-served quest line on a <see cref="RingQueue{T}"/>; VIP envoys wait on a
+    /// <see cref="MinHeap{TItem, TPriority}"/> (best reward first) and are served before the line. The caravan carries one quest at a time.
     /// </summary>
-    /// <remarks>Big-O: Arrive, TakeNext, Deliver — O(1); indexing the line for the board — O(1).</remarks>
+    /// <remarks>Big-O: Arrive, TakeNext — O(1) for the line, O(log v) for v envoys; Deliver, indexing — O(1).</remarks>
     public sealed class InnQueue
     {
         private readonly RingQueue<Quest> waiting = new RingQueue<Quest>(8);
+        private readonly MinHeap<Quest, int> envoys = new MinHeap<Quest, int>(2);
 
         /// <summary>The quest the caravan is carrying, or null.</summary>
         public Quest Active { get; private set; }
 
-        public int Count => waiting.Count;
-        public Quest this[int i] => waiting[i];
+        public int Count => envoys.Count + waiting.Count;
 
-        /// <summary>A new quest joins the back of the line.</summary>
-        public void Arrive(Quest quest) => waiting.Enqueue(quest);
+        /// <summary>Envoys first (the next one served at 0), then the line.</summary>
+        public Quest this[int i] => i == 0 && envoys.Count > 0 ? envoys.Peek() : i < envoys.Count ? envoys[i] : waiting[i - envoys.Count];
+
+        /// <summary>A new quest joins the back of the line; an envoy goes ahead of it.</summary>
+        public void Arrive(Quest quest)
+        {
+            if (quest.Vip)
+                envoys.Push(quest, -quest.Reward);
+            else
+                waiting.Enqueue(quest);
+        }
 
         /// <summary>Takes the quest at the front of the line, if the caravan is free.</summary>
         public bool TakeNext()
         {
-            if (Active != null || waiting.Count == 0)
+            if (Active != null || Count == 0)
                 return false;
-            Active = waiting.Dequeue();
+            Active = envoys.Count > 0 ? envoys.Pop() : waiting.Dequeue();
             return true;
         }
 

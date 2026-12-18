@@ -35,6 +35,25 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void Vip_GoesAheadOfTheLine_BestRewardFirst()
+        {
+            InnQueue inn = Line();
+            inn.Arrive(new Quest("Elçi", "Demirgecit", 120, vip: true));
+            inn.Arrive(new Quest("Büyük Elçi", "Tuzla", 200, vip: true));
+            Assert.AreEqual(4, inn.Count);
+            Assert.AreEqual("Büyük Elçi", inn[0].Title);
+
+            inn.TakeNext();
+            Assert.AreEqual("Büyük Elçi", inn.Active.Title);
+            inn.Deliver("Tuzla");
+            inn.TakeNext();
+            Assert.AreEqual("Elçi", inn.Active.Title);
+            inn.Deliver("Demirgecit");
+            inn.TakeNext();
+            Assert.AreEqual("Tüccar", inn.Active.Title, "then the line, in order");
+        }
+
+        [Test]
         public void TakeNext_EmptyLine_Fails()
         {
             Assert.IsFalse(new InnQueue().TakeNext());
