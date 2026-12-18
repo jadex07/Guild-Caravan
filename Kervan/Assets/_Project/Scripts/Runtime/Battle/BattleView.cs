@@ -10,8 +10,9 @@ using UnityEngine.UI;
 namespace Game.Runtime
 {
     /// <summary>
-    /// Plays a <see cref="Battle"/> on the fighters placed in the scene: click an enemy to attack, buttons for the
-    /// special move and the Time Rune, floating health bars, and the result screen. The HUD text is rebuilt only
+    /// Plays a <see cref="Battle"/> on the fighters placed in the scene: click an enemy to attack or a neighbouring
+    /// ally to swap places, buttons for the special move and the Time Rune, floating health bars, and the result
+    /// screen. Fighters slide to their rank's spot; the fallen leave the line so it closes up. The HUD text is rebuilt only
     /// when something changed, so idle frames allocate nothing.
     /// </summary>
     public sealed class BattleView : MonoBehaviour
@@ -34,6 +35,8 @@ namespace Game.Runtime
         private readonly List<Text> hpTexts = new List<Text>();
         private float[] barHeights;
         private int[] shownHp;
+        private Vector3[] spots, goals;
+        private const float SlideSpeed = 3f;
         private Camera cam;
         private bool dirty = true;
 
@@ -44,8 +47,12 @@ namespace Game.Runtime
             font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             shownHp = new int[fighters.Length];
             barHeights = new float[fighters.Length];
+            // The scene builder places each side front first, so roster order gives every rank its spot.
+            spots = new Vector3[fighters.Length];
+            goals = new Vector3[fighters.Length];
             for (int i = 0; i < fighters.Length; i++)
             {
+                spots[i] = goals[i] = fighters[i].transform.position;
                 shownHp[i] = Battle.Fighters[i].Hp;
                 Bounds b = new Bounds(fighters[i].transform.position, Vector3.zero);
                 foreach (Renderer r in fighters[i].GetComponentsInChildren<Renderer>())
@@ -68,12 +75,21 @@ namespace Game.Runtime
                 return;
             if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
                 return;
-            if (Physics.Raycast(cam.ScreenPointToRay(Mouse.current.position.ReadValue()), out RaycastHit hit, 200f))
-                Act(Move.Attack, System.Array.IndexOf(fighters, hit.collider.GetComponent<Animator>()));
+            if (!Physics.Raycast(cam.ScreenPointToRay(Mouse.current.position.ReadValue()), out RaycastHit hit, 200f))
+                return;
+            int target = System.Array.IndexOf(fighters, hit.collider.GetComponent<Animator>());
+            if (target < 0)
+                return;
+            bool ally = Battle.Fighters[target].Side == Battle.Current.Side;
+            if (!Act(ally ? Move.Swap : Move.Attack, target))
+                status.text = ally ? "Sadece yanındaki dostla yer değiştirebilir." : Battle.Current.Name + " oraya ulaşamıyor.";
         }
 
         private void LateUpdate()
         {
+            float step = SlideSpeed * Time.deltaTime;
+            for (int i = 0; i < fighters.Length; i++)
+                fighters[i].transform.position = Vector3.MoveTowards(fighters[i].transform.position, goals[i], step);
             Quaternion face = cam.transform.rotation;
             for (int i = 0; i < bars.Count; i++)
                 bars[i].SetPositionAndRotation(fighters[i].transform.position + Vector3.up * (barHeights[i] - fighters[i].transform.position.y), face);
@@ -97,10 +113,13 @@ namespace Game.Runtime
             for (int i = 0; i < fighters.Length; i++)
             {
                 shownHp[i] = Battle.Fighters[i].Hp;
-                fighters[i].Rebind();
-                if (!Battle.Fighters[i].Alive)
-                    fighters[i].Play("Die", 0, 1f);
+                fighters[i].gameObject.SetActive(shownHp[i] > 0);
+                if (shownHp[i] > 0)
+                    fighters[i].Rebind();
             }
+            Place();
+            for (int i = 0; i < fighters.Length; i++)
+                fighters[i].transform.position = goals[i];
             dirty = true;
             return true;
         }
@@ -121,6 +140,27 @@ namespace Game.Runtime
             }
         }
 
+        /// <summary>Sends every standing fighter to the spot of its rank, counting only those still shown alive.</summary>
+        private void Place()
+        {
+            for (int i = 0; i < fighters.Length; i++)
+            {
+                if (shownHp[i] <= 0)
+                    continue;
+                Side side = Battle.Fighters[i].Side;
+                int rank = 0, pos = Battle.LinePosition(i);
+                for (int j = 0; j < fighters.Length; j++)
+                    if (shownHp[j] > 0 && Battle.Fighters[j].Side == side && Battle.LinePosition(j) < pos)
+                        rank++;
+                for (int j = 0; j < fighters.Length; j++)
+                    if (Battle.Fighters[j].Side == side && rank-- == 0)
+                    {
+                        goals[i] = spots[j];
+                        break;
+                    }
+            }
+        }
+
         private IEnumerator PlayEvents(List<TurnEvent> events)
         {
             Busy = true;
@@ -130,8 +170,15 @@ namespace Game.Runtime
                 Fighter actor = Battle.Fighters[e.Actor];
                 if (e.Move == Move.Defend)
                 {
-                    status.text = actor.Name + " savunmaya geçti.";
+                    status.text = actor.Name + (Battle.TargetOf(e.Actor) < 0 ? " kimseye ulaşamıyor, savunmada bekliyor." : " savunmaya geçti.");
                     yield return new WaitForSeconds(0.6f);
+                    continue;
+                }
+                if (e.Move == Move.Swap)
+                {
+                    status.text = actor.Name + " ile " + Battle.Fighters[e.Target].Name + " yer değiştirdi.";
+                    Place();
+                    yield return new WaitForSeconds(0.8f);
                     continue;
                 }
 
@@ -147,6 +194,19 @@ namespace Game.Runtime
                 }
                 dirty = true;
                 yield return new WaitForSeconds(0.7f);
+                if (Battle.Outcome != Outcome.None)
+                    continue;
+                bool fell = false;
+                foreach (Hit h in e.Hits)
+                    fell |= h.Killed;
+                if (!fell)
+                    continue;
+                yield return new WaitForSeconds(0.8f); // let them fall, then the line closes up
+                foreach (Hit h in e.Hits)
+                    if (h.Killed)
+                        fighters[h.Target].gameObject.SetActive(false);
+                Place();
+                yield return new WaitForSeconds(0.6f);
             }
             if (Battle.Outcome != Outcome.None)
                 yield return new WaitForSeconds(1.5f); // let the last fall finish before the result shows
@@ -176,7 +236,12 @@ namespace Game.Runtime
             rune.interactable = !Busy && Battle.CanUndo;
             runeText.text = "Zaman Rünü (" + Battle.Runes + ")";
             if (mine && !status.text.StartsWith("Sıra"))
-                status.text = "Sıra: " + Battle.Current.Name + " — saldırmak için bir düşmana tıkla";
+            {
+                int target = Battle.TargetOf(Battle.CurrentIndex);
+                status.text = "Sıra: " + Battle.Current.Name + (target >= 0
+                    ? " — hedef: " + Battle.Fighters[target].Name + " (tıkla) ya da yanındaki dostla yer değiştir"
+                    : " — buradan kimseye ulaşamıyor; yanındaki dostla yer değiştir");
+            }
 
             bool over = !Busy && outcome != Outcome.None;
             resultPanel.SetActive(over);

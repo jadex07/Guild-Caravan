@@ -6,7 +6,10 @@ namespace Game.Simulation
     public enum Side { Party, Enemy }
 
     /// <summary>What a fighter does on its turn. A fighter's <see cref="Fighter.Special"/> is Attack when it has none.</summary>
-    public enum Move { Attack, Defend, Spell }
+    public enum Move { Attack, Defend, Spell, Swap }
+
+    /// <summary>Melee hits only front to front; ranged hits the enemy standing opposite, or the nearest one left.</summary>
+    public enum Reach { Melee, Ranged }
 
     public enum Outcome { None, Won, Lost }
 
@@ -18,10 +21,11 @@ namespace Game.Simulation
         public readonly int Power;
         public readonly int Speed;
         public readonly Move Special;
+        public readonly Reach Reach;
         public int Hp;
         public bool Defending;
 
-        public Fighter(string name, Side side, int hp, int power, int speed, Move special = Move.Attack)
+        public Fighter(string name, Side side, int hp, int power, int speed, Move special = Move.Attack, Reach reach = Reach.Melee)
         {
             Name = name;
             Side = side;
@@ -29,6 +33,7 @@ namespace Game.Simulation
             Power = power;
             Speed = speed;
             Special = special;
+            Reach = reach;
         }
 
         public bool Alive => Hp > 0;
@@ -46,13 +51,17 @@ namespace Game.Simulation
     {
         public int Actor;
         public Move Move;
+        /// <summary>The ally swapped with, for <see cref="Move.Swap"/>.</summary>
+        public int Target = -1;
         public readonly List<Hit> Hits = new List<Hit>();
     }
 
     /// <summary>
     /// Turn-based battle rules, free of Unity so they can be unit tested. Deterministic: fighters act by speed
-    /// (<see cref="TurnQueue"/>), enemies always hit the weakest party member. The <see cref="TimeRune"/> undoes the
-    /// player's last move together with the enemy turns that answered it — even a lost battle.
+    /// (<see cref="TurnQueue"/>), each side stands in a line (<see cref="CaravanChain"/>) and where you stand decides
+    /// whom you can hit (<see cref="Reach"/>). Enemies hit whoever they can reach and guard when they reach no one.
+    /// The <see cref="TimeRune"/> undoes the player's last move together with the enemy turns that answered it —
+    /// even a lost battle.
     /// </summary>
     public sealed class Battle
     {
@@ -63,11 +72,17 @@ namespace Game.Simulation
 
         private readonly TurnQueue turns;
         private readonly TimeRune rune;
+        private readonly CaravanChain party, enemies;
 
+        /// <summary>Each side lines up in roster order, the first one in front.</summary>
         public Battle(Fighter[] fighters, int reward, int runes = StartRunes)
         {
             Fighters = fighters;
             Reward = reward;
+            party = new CaravanChain(fighters);
+            enemies = new CaravanChain(fighters);
+            for (int i = 0; i < fighters.Length; i++)
+                Line(fighters[i].Side).Add(i);
             turns = new TurnQueue(fighters.Length);
             rune = new TimeRune(fighters.Length, runes);
             NextActor();
@@ -94,13 +109,43 @@ namespace Game.Simulation
             }
         }
 
+        /// <summary>Place in its side's line, 0 at the front; -1 once fallen.</summary>
+        public int Rank(int fighter) => Line(Fighters[fighter].Side).RankOf(fighter);
+
+        /// <summary>Place in its side's line counting the fallen too.</summary>
+        public int LinePosition(int fighter) => Line(Fighters[fighter].Side).IndexOf(fighter);
+
+        /// <summary>
+        /// The one enemy <paramref name="fighter"/> can strike from where it stands, or -1. Melee: front to front only.
+        /// Ranged: the enemy at the same rank, or the last one in line when theirs is shorter.
+        /// </summary>
+        public int TargetOf(int fighter)
+        {
+            Fighter f = Fighters[fighter];
+            CaravanChain foes = Line(f.Side == Side.Party ? Side.Enemy : Side.Party);
+            int rank = Rank(fighter), alive = foes.AliveCount;
+            if (rank < 0 || alive == 0)
+                return -1;
+            if (f.Reach == Reach.Melee)
+                return rank == 0 ? foes.AtRank(0) : -1;
+            return foes.AtRank(Math.Min(rank, alive - 1));
+        }
+
         public bool CanUse(Move move, int target = -1)
         {
             if (!IsPlayerTurn)
                 return false;
-            if (move != Move.Attack)
-                return Current.Special == move;
-            return target >= 0 && target < Fighters.Length && Fighters[target].Alive && Fighters[target].Side != Current.Side;
+            switch (move)
+            {
+                case Move.Attack:
+                    return target >= 0 && target == TargetOf(CurrentIndex);
+                case Move.Swap:
+                    return target >= 0 && target < Fighters.Length && target != CurrentIndex
+                        && Fighters[target].Alive && Fighters[target].Side == Current.Side
+                        && Math.Abs(Rank(target) - Rank(CurrentIndex)) == 1;
+                default:
+                    return Current.Special == move;
+            }
         }
 
         /// <summary>Plays enemy turns until it is the player's turn or the battle is over.</summary>
@@ -109,7 +154,8 @@ namespace Game.Simulation
             var events = new List<TurnEvent>();
             while (Outcome == Outcome.None && Current.Side == Side.Enemy)
             {
-                events.Add(Apply(CurrentIndex, Move.Attack, WeakestParty()));
+                int target = TargetOf(CurrentIndex);
+                events.Add(Apply(CurrentIndex, target >= 0 ? Move.Attack : Move.Defend, target));
                 EndTurn();
             }
             return events;
@@ -139,6 +185,8 @@ namespace Game.Simulation
                 Fighters[i].Hp = s.Hp[i];
                 Fighters[i].Defending = s.Defending[i];
             }
+            party.Load(s.Order, 0);
+            enemies.Load(s.Order, party.Count);
             turns.Clear();
             for (int i = 0; i < s.TurnCount; i++)
                 turns.Enqueue(s.Turns[i]);
@@ -152,6 +200,8 @@ namespace Game.Simulation
                 s.Hp[i] = Fighters[i].Hp;
                 s.Defending[i] = Fighters[i].Defending;
             }
+            party.CopyTo(s.Order, 0);
+            enemies.CopyTo(s.Order, party.Count);
             s.TurnCount = turns.Count;
             for (int i = 0; i < turns.Count; i++)
                 s.Turns[i] = turns[i];
@@ -168,6 +218,10 @@ namespace Game.Simulation
                     break;
                 case Move.Attack:
                     e.Hits.Add(Damage(target, a.Power));
+                    break;
+                case Move.Swap:
+                    Line(a.Side).Swap(actor, target);
+                    e.Target = target;
                     break;
                 case Move.Spell:
                     for (int i = 0; i < Fighters.Length; i++)
@@ -187,17 +241,7 @@ namespace Game.Simulation
             return new Hit { Target = target, Damage = amount, Killed = !f.Alive };
         }
 
-        private int WeakestParty()
-        {
-            int best = -1;
-            for (int i = 0; i < Fighters.Length; i++)
-            {
-                Fighter f = Fighters[i];
-                if (f.Side == Side.Party && f.Alive && (best < 0 || f.Hp < Fighters[best].Hp))
-                    best = i;
-            }
-            return best;
-        }
+        private CaravanChain Line(Side side) => side == Side.Party ? party : enemies;
 
         private void EndTurn()
         {

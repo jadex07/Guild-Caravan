@@ -7,6 +7,8 @@ namespace Game.Simulation
     {
         public readonly int[] Hp;
         public readonly bool[] Defending;
+        /// <summary>Both lines' marching order, party first.</summary>
+        public readonly int[] Order;
         public readonly int[] Turns;
         public int TurnCount;
 
@@ -14,6 +16,7 @@ namespace Game.Simulation
         {
             Hp = new int[fighters];
             Defending = new bool[fighters];
+            Order = new int[fighters];
             Turns = new int[fighters];
         }
     }

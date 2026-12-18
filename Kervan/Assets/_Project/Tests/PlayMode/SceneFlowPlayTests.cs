@@ -135,7 +135,7 @@ namespace Game.Tests.PlayMode
                 yield return Snap("5_battle_start");
 
                 int[] before = Hps(view.Battle);
-                Assert.IsTrue(view.Act(Move.Attack, 3));
+                Assert.IsTrue(view.Act(Move.Attack, 4));
                 yield return new WaitForSeconds(0.5f);
                 yield return Snap("6_battle_attack");
                 yield return WaitIdle(view);
@@ -143,21 +143,24 @@ namespace Game.Tests.PlayMode
                 CollectionAssert.AreEqual(before, Hps(view.Battle));
                 Assert.AreEqual(Battle.StartRunes - 1, view.Battle.Runes);
 
+                Assert.IsTrue(view.Act(Move.Swap, 0), "archer steps in front of the guard");
+                yield return WaitIdle(view);
+                Assert.AreEqual(0, view.Battle.Rank(1));
+                yield return new WaitForSeconds(0.5f);
+                yield return Snap("6b_battle_swap");
+                Assert.IsTrue(view.Undo());
+                Assert.AreEqual(0, view.Battle.Rank(0));
+
                 for (int turn = 0; turn < 50 && view.Battle.Outcome == Outcome.None; turn++)
                 {
                     Battle b = view.Battle;
+                    int target = b.TargetOf(b.CurrentIndex);
                     if (b.CanUse(Move.Spell))
-                    {
-                        view.Act(Move.Spell);
-                    }
+                        Assert.IsTrue(view.Act(Move.Spell));
+                    else if (target >= 0)
+                        Assert.IsTrue(view.Act(Move.Attack, target));
                     else
-                    {
-                        int weakest = -1;
-                        for (int i = 0; i < b.Fighters.Length; i++)
-                            if (b.CanUse(Move.Attack, i) && (weakest < 0 || b.Fighters[i].Hp < b.Fighters[weakest].Hp))
-                                weakest = i;
-                        Assert.IsTrue(view.Act(Move.Attack, weakest));
-                    }
+                        Assert.IsTrue(view.Act(Move.Defend), "only the guard can end up out of reach here");
                     if (turn == 2)
                     {
                         yield return new WaitForSeconds(1.2f);
