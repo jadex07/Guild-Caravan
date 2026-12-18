@@ -39,6 +39,10 @@ namespace Game.Editor
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = Color.black;
             new GameObject("Bootstrap").AddComponent<Bootstrap>();
+            InnLine line = new GameObject("InnLine").AddComponent<InnLine>();
+            line.merchant = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/Units/Merchant.prefab");
+            line.envoy = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/Units/Mage.prefab");
+            line.march = WorldMapSceneBuilder.MarchController();
             EditorSceneManager.SaveScene(scene, Scenes + SceneNames.Boot + ".unity");
         }
 

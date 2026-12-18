@@ -327,11 +327,13 @@ namespace Game.Editor
             }
         }
 
-        /// <summary>Idle while waiting, walking while the caravan drives; used by everyone in the caravan.</summary>
-        private static AnimatorController MarchController()
+        /// <summary>Idle while waiting, walking while "Moving"; for the caravan and the inn's line. Made once, kept after.</summary>
+        internal static AnimatorController MarchController()
         {
             const string path = "Assets/_Project/Art/Generated/March.controller", anims = "Assets/ThirdParty/Quaternius/Animations/UAL1_Standard.fbx";
-            AssetDatabase.DeleteAsset(path);
+            AnimatorController made = AssetDatabase.LoadAssetAtPath<AnimatorController>(path);
+            if (made != null)
+                return made;
             AnimatorController c = AnimatorController.CreateAnimatorControllerAtPath(path);
             c.AddParameter("Moving", AnimatorControllerParameterType.Bool);
             AnimatorStateMachine sm = c.layers[0].stateMachine;

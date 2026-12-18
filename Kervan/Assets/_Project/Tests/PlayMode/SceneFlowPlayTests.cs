@@ -411,6 +411,17 @@ namespace Game.Tests.PlayMode
             yield return WaitForScene(SceneNames.Inn);
             Assert.IsTrue(state.TakeQuest());
             state.Arrive("Kumkale");
+            if (shot != null)
+            {
+                // Still at the inn: the envoy appears at the back and walks past the merchants to the front.
+                yield return new WaitForSecondsRealtime(1.2f);
+                yield return Snap(shot + "_cuts_in");
+                float settle = Time.realtimeSinceStartup + 15f;
+                while (!InnLine.Instance.Settled && Time.realtimeSinceStartup < settle)
+                    yield return null;
+                StringAssert.StartsWith(state.Inn[0].Title, InnLine.Instance.Order, "the envoy stands at the front of the line");
+                Assert.IsTrue(state.Inn[0].Vip);
+            }
             state.CurrentCity = SceneNames.HomeCity;
             SceneManager.LoadScene(SceneNames.Inn); // fresh board
             yield return null;
