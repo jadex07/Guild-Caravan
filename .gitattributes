@@ -8,3 +8,6 @@
 *.unity merge=unityyamlmerge eol=lf
 *.prefab merge=unityyamlmerge eol=lf
 *.asset merge=unityyamlmerge eol=lf
+
+# Terrain data stays binary even under Force Text: line-ending fixes would corrupt it.
+Kervan/Assets/_Project/Art/Terrain/**/*.asset binary
