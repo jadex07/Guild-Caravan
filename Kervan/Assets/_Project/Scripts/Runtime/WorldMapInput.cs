@@ -43,7 +43,7 @@ namespace Game.Runtime
 
         private const float StormFactor = 4f;
 
-        private RoadMap map;
+        private RoutePlanner map;
         private City[] cities;              // by map index
         private int[] route = new int[0];   // cities still ahead, route[leg] is the one being driven to
         private int leg;
@@ -69,7 +69,7 @@ namespace Game.Runtime
         /// <summary>What the open question is about.</summary>
         public RoadEvent Asked => asking;
         public bool Travelling => destination != null;
-        public RoadMap Map => map;
+        public RoutePlanner Map => map;
 
         /// <summary>Cities still to pass, the next one first. For tests and the route line.</summary>
         public string RouteAhead
@@ -89,7 +89,7 @@ namespace Game.Runtime
             var names = new string[found.Length];
             for (int i = 0; i < found.Length; i++)
                 names[i] = found[i].cityName;
-            map = new RoadMap(names);
+            map = new RoutePlanner(names);
             cities = found;
             if (roads != null)
                 foreach (RoadData.Road r in roads.roads)
@@ -330,7 +330,7 @@ namespace Game.Runtime
             float length = Flat(cities[from].transform.position - cities[to].transform.position).magnitude / MapScale;
             foreach (RoadEventData w in wayside)
             {
-                float t = RoadMap.SpotOn(from, to, map.IndexOf(w.roadA), map.IndexOf(w.roadB), w.along);
+                float t = RoutePlanner.SpotOn(from, to, map.IndexOf(w.roadA), map.IndexOf(w.roadB), w.along);
                 if (t >= 0f)
                     events.Schedule(w.kind, travelled + t * length);
             }

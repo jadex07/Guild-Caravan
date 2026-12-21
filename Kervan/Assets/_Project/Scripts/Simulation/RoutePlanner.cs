@@ -11,13 +11,13 @@ namespace Game.Simulation
     /// Big-O for V cities and E roads: BFS — O(V + E) with a <see cref="RingQueue{T}"/>;
     /// Dijkstra — O((V + E) log V) with a <see cref="MinHeap{TItem, TPriority}"/> (lazy: stale entries are skipped).
     /// </remarks>
-    public sealed class RoadMap
+    public sealed class RoutePlanner
     {
         private readonly string[] cities;
         private int[] roadA = new int[8], roadB = new int[8];
         private float[] length = new float[8], factor = new float[8];
 
-        public RoadMap(string[] cities) => this.cities = cities;
+        public RoutePlanner(string[] cities) => this.cities = cities;
 
         public int CityCount => cities.Length;
         public int RoadCount { get; private set; }

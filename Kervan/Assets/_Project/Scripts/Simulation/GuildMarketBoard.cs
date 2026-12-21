@@ -21,10 +21,10 @@ namespace Game.Simulation
     }
 
     /// <summary>
-    /// The caravan's loot, kept in the order the market table shows. New loot is inserted in place (insertion step),
+    /// The guild market board: the caravan's loot, kept in the order the table shows. New loot is inserted in place (insertion step),
     /// re-sorting by a column is a stable merge sort, and Auto-Load is a greedy value-per-weight pick.
     /// </summary>
-    public sealed class Bag
+    public sealed class GuildMarketBoard
     {
         public static readonly Comparison<Loot> ByPriceDesc = (a, b) => b.Price.CompareTo(a.Price);
         public static readonly Comparison<Loot> ByPriceAsc = (a, b) => a.Price.CompareTo(b.Price);
@@ -38,7 +38,7 @@ namespace Game.Simulation
         private Loot[] items = new Loot[8];
         private int count;
 
-        public Bag(int capacity) => Capacity = capacity;
+        public GuildMarketBoard(int capacity) => Capacity = capacity;
 
         /// <summary>Most weight the caravan can carry.</summary>
         public int Capacity { get; }

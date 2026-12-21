@@ -279,7 +279,7 @@ namespace Game.Runtime
         /// <summary>A won fight's loot goes into the bag; greedy Auto-Load leaves behind what no longer fits.</summary>
         private void TakeLoot()
         {
-            Bag bag = GameState.Instance.Bag;
+            GuildMarketBoard bag = GameState.Instance.Bag;
             string got = "";
             foreach (LootData l in encounter.loot)
             {

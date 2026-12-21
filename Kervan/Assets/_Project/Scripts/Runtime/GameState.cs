@@ -43,7 +43,7 @@ namespace Game.Runtime
         public int[] Formation;
 
         /// <summary>The caravan's loot; it can carry 12 weight.</summary>
-        public Bag Bag = new Bag(12);
+        public GuildMarketBoard Bag = new GuildMarketBoard(12);
 
         /// <summary>Cargo wagons the caravan still has; an ambush fled leaves one behind.</summary>
         public int Cargo = Verdict.StartCargo;
@@ -102,7 +102,7 @@ namespace Game.Runtime
             TripTo = TripNext = null;
             StormRoad = -1;
             Formation = null;
-            Bag = new Bag(12);
+            Bag = new GuildMarketBoard(12);
             GoldAtTakeOff = 0;
             Cargo = Verdict.StartCargo;
             QuestTravelled = 0f;

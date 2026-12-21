@@ -279,7 +279,7 @@ namespace Game.Tests.PlayMode
                 yield return null;
                 yield return Snap("8_battle_won");
                 Assert.LessOrEqual(view.PopupsCreated, 3, "damage numbers are reused, not created per hit");
-                Bag bag = GameState.Instance.Bag;
+                GuildMarketBoard bag = GameState.Instance.Bag;
                 Assert.AreEqual(3, bag.Count, "four drops, the iron ingot did not fit");
                 Assert.AreEqual(6, bag.Weight);
                 view.Finish();
