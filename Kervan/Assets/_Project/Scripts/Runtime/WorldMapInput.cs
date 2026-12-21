@@ -432,7 +432,7 @@ namespace Game.Runtime
             int loss = FleeLoss();
             leftText.text = "Kaç";
             rightText.text = "Savaş";
-            Show("Goblin pususu!  Güçleri " + EncounterData.Power(ambush.enemies) + ", kervanın " + EncounterData.Power(ambush.party)
+            Show("Goblin pususu!  Güçleri " + EncounterData.Power(ambush.Enemies) + ", kervanın " + EncounterData.Power(ambush.party)
                 + ".\nKaçarsan " + loss + " altın ve 1 yük vagonu kaybedersin.", true);
         }
 
@@ -526,7 +526,7 @@ namespace Game.Runtime
             return null;
         }
 
-        private int FleeLoss() => Simulation.Ambush.FleeLoss(EncounterData.Power(ambush.enemies), EncounterData.Power(ambush.party), GameState.Instance.Gold);
+        private int FleeLoss() => Simulation.Ambush.FleeLoss(EncounterData.Power(ambush.Enemies), EncounterData.Power(ambush.party), GameState.Instance.Gold);
 
         /// <summary>Ambush choice: pay the loss and drive on.</summary>
         public void Flee()

@@ -13,15 +13,43 @@ namespace Game.Editor
     {
         public const string ScenePath = "Assets/_Project/Scenes/WorldMap.unity";
 
-        private static readonly (string name, Vector3 pos, int houses)[] Cities =
+        /// <summary>
+        /// The first build's city assets; after that Data/Map/Cities is the data. The order is kept: the region tables
+        /// below follow it. Positions are in road units: road costs are these distances, the map draws them MapScale bigger.
+        /// </summary>
+        private static readonly (string name, Vector2 pos, int houses)[] Seed =
         {
-            // Road costs are these distances / MapScale, so the map can grow without changing the game's numbers.
-            (SceneNames.HomeCity, new Vector3(0f, 0f, 0f) * WorldMapInput.MapScale, 2),
-            ("Kumkale", new Vector3(-30f, 0f, -22f) * WorldMapInput.MapScale, 3),
-            ("Demirgecit", new Vector3(28f, 0f, -18f) * WorldMapInput.MapScale, 3),
-            ("Yesilvadi", new Vector3(-24f, 0f, 26f) * WorldMapInput.MapScale, 4),
-            ("Tuzla", new Vector3(32f, 0f, 24f) * WorldMapInput.MapScale, 3)
+            (SceneNames.HomeCity, new Vector2(0f, 0f), 2),
+            ("Kumkale", new Vector2(-30f, -22f), 3),
+            ("Demirgecit", new Vector2(28f, -18f), 3),
+            ("Yesilvadi", new Vector2(-24f, 26f), 4),
+            ("Tuzla", new Vector2(32f, 24f), 3)
         };
+
+        /// <summary>The cities in map units, loaded from their assets when the map is built.</summary>
+        private static (string name, Vector3 pos, int houses)[] Cities = new (string, Vector3, int)[0];
+
+        private static (string name, Vector3 pos, int houses)[] LoadCities()
+        {
+            const string dir = "Assets/_Project/Data/Map/Cities";
+            AssetUtil.EnsureFolder(dir);
+            var cities = new (string name, Vector3 pos, int houses)[Seed.Length];
+            for (int i = 0; i < Seed.Length; i++)
+            {
+                string path = dir + "/" + Seed[i].name + ".asset";
+                var d = AssetDatabase.LoadAssetAtPath<CityData>(path);
+                if (d == null)
+                {
+                    d = ScriptableObject.CreateInstance<CityData>();
+                    d.cityName = Seed[i].name;
+                    d.position = Seed[i].pos;
+                    d.houses = Seed[i].houses;
+                    AssetDatabase.CreateAsset(d, path);
+                }
+                cities[i] = (d.cityName, new Vector3(d.position.x, 0f, d.position.y) * WorldMapInput.MapScale, d.houses);
+            }
+            return cities;
+        }
 
         /// <summary>The road network: no road between Han and Tuzla, so Tuzla has two ways in.</summary>
         private static readonly (string a, string b)[] Roads =
@@ -98,6 +126,7 @@ namespace Game.Editor
         [MenuItem("Kervan/Dunya Haritasini Kur")]
         public static void Build()
         {
+            Cities = LoadCities();
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             AssetUtil.Sun(new Vector3(38f, -40f, 0f), new Color(1f, 0.95f, 0.85f), 1.3f); // low enough for the hills to cast shade
 

@@ -121,7 +121,7 @@ namespace Game.Tests.PlayMode
             Assert.IsTrue(input.AmbushShown, "goblins strike halfway");
             Assert.IsTrue(input.caravan.Paused);
             yield return Snap("2a_ambush");
-            int loss = Ambush.FleeLoss(EncounterData.Power(input.ambush.enemies), EncounterData.Power(input.ambush.party), gold);
+            int loss = Ambush.FleeLoss(EncounterData.Power(input.ambush.Enemies), EncounterData.Power(input.ambush.party), gold);
             Assert.Greater(loss, 0);
             input.Flee();
             Assert.AreEqual(gold - loss, GameState.Instance.Gold);
@@ -245,6 +245,8 @@ namespace Game.Tests.PlayMode
                 yield return Snap("6_battle_attack");
                 yield return WaitIdle(view);
                 Assert.IsTrue(view.Undo());
+                Assert.Greater(view.RuneGlow, 0.5f, "the screen edges glow blue-purple");
+                yield return Snap("6a_time_rune");
                 CollectionAssert.AreEqual(before, Hps(view.Battle));
                 Assert.AreEqual(Battle.StartRunes - 1, view.Battle.Runes);
 

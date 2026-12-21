@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: WoundedTraveller
   m_EditorClassIdentifier: Game.Runtime::Game.Runtime.RoadEventData
   kind: 4
-  displayName: "Yaral\u0131 bir yolcu"
+  displayName: "Yaral\u0131 yolcu"
   roadA: Han
   roadB: Demirgecit
   along: 0.3

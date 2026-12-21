@@ -150,7 +150,7 @@ namespace Game.Editor
                 AssetDatabase.CreateAsset(e, path);
             }
             e.party = new[] { guard, archer, mage };
-            e.enemies = new[] { goblin, goblin, imp };
+            e.wave = Wave("GoblinRaid", goblin, goblin, imp);
             e.reward = 30;
             e.loot = new[]
             {
@@ -168,9 +168,9 @@ namespace Game.Editor
         private static CaveData GoblinCave()
         {
             EncounterData ambush = TestAmbush();
-            UnitData goblin = ambush.enemies[0], imp = ambush.enemies[2];
-            EncounterData first = Encounter("CaveRoom1", ambush.party, new[] { goblin, goblin, goblin }, 20, new LootData[0]);
-            EncounterData last = Encounter("CaveRoom2", ambush.party, new[] { goblin, goblin, imp }, 40, new[]
+            UnitData goblin = ambush.Enemies[0], imp = ambush.Enemies[2];
+            EncounterData first = Encounter("CaveRoom1", ambush.party, Wave("GoblinPack", goblin, goblin, goblin), 20, new LootData[0]);
+            EncounterData last = Encounter("CaveRoom2", ambush.party, Wave("ImpGuard", goblin, goblin, imp), 40, new[]
             {
                 LootAsset("CrystalCrown", "Kristal Taç", 60, 2),
                 LootAsset("OldMap", "Eski Harita", 35, 1)
@@ -225,7 +225,23 @@ namespace Game.Editor
             EditorUtility.SetDirty(w);
         }
 
-        private static EncounterData Encounter(string file, UnitData[] party, UnitData[] enemies, int reward, LootData[] loot)
+        /// <summary>Creates or updates an enemy wave asset.</summary>
+        private static EnemyWaveData Wave(string file, params UnitData[] enemies)
+        {
+            AssetUtil.EnsureFolder(Data + "Waves");
+            string path = Data + "Waves/" + file + ".asset";
+            var w = AssetDatabase.LoadAssetAtPath<EnemyWaveData>(path);
+            if (w == null)
+            {
+                w = ScriptableObject.CreateInstance<EnemyWaveData>();
+                AssetDatabase.CreateAsset(w, path);
+            }
+            w.enemies = enemies;
+            EditorUtility.SetDirty(w);
+            return w;
+        }
+
+        private static EncounterData Encounter(string file, UnitData[] party, EnemyWaveData wave, int reward, LootData[] loot)
         {
             string path = Data + "Encounters/" + file + ".asset";
             var e = AssetDatabase.LoadAssetAtPath<EncounterData>(path);
@@ -235,7 +251,7 @@ namespace Game.Editor
                 AssetDatabase.CreateAsset(e, path);
             }
             e.party = party;
-            e.enemies = enemies;
+            e.wave = wave;
             e.reward = reward;
             e.loot = loot;
             EditorUtility.SetDirty(e);

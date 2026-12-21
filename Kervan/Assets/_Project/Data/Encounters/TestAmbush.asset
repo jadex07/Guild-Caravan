@@ -16,10 +16,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 1b4333db1e2e64142b906dd3ebcbefa8, type: 2}
   - {fileID: 11400000, guid: c1136a1889c44524a8c3c23b031d788d, type: 2}
   - {fileID: 11400000, guid: 77e8a89eff35b584aa0366df49eff4fc, type: 2}
-  enemies:
-  - {fileID: 11400000, guid: b4b9f646d6a43ce4e892a7f2a17a3b7e, type: 2}
-  - {fileID: 11400000, guid: b4b9f646d6a43ce4e892a7f2a17a3b7e, type: 2}
-  - {fileID: 11400000, guid: ef776d4d7736a5d4faad7ca619461b19, type: 2}
+  wave: {fileID: 11400000, guid: fa6b40098f8e39f4e8b1d6d652f098fc, type: 2}
   reward: 30
   loot:
   - {fileID: 11400000, guid: 94f04a1769143c94bb7ee3770d368504, type: 2}
