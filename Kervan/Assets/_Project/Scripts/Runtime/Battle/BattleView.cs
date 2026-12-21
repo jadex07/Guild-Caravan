@@ -205,6 +205,8 @@ namespace Game.Runtime
                     Pick(picked);
                 return;
             }
+            Keyboard k = Keyboard.current;
+            if (k != null && k.zKey.wasPressedThisFrame && !k.ctrlKey.isPressed) Undo();
             if (Busy || !Battle.IsPlayerTurn || Mouse.current == null || !Mouse.current.leftButton.wasPressedThisFrame)
                 return;
             int target = Clicked();
@@ -530,7 +532,7 @@ namespace Game.Runtime
             // A lost battle can still be rewound; that is what the rune is for.
             rune.gameObject.SetActive(!arranging && outcome != Outcome.Won);
             rune.interactable = !Busy && Battle.CanUndo;
-            runeText.text = "Zaman Rünü (" + Battle.Runes + ")";
+            runeText.text = "Zaman Rünü (Z)  x" + Battle.Runes;
             if (mine && !status.text.StartsWith("Sıra"))
             {
                 int target = Battle.TargetOf(Battle.CurrentIndex);
