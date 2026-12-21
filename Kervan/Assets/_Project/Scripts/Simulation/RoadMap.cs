@@ -56,7 +56,6 @@ namespace Game.Simulation
                 factor[i] = 1f;
         }
 
-        /// <summary>The road joining two cities, or -1.</summary>
         /// <summary>
         /// How far along the first <paramref name="n"/> cities of <paramref name="path"/> the spot <paramref name="t"/> of the
         /// way from <paramref name="a"/> to <paramref name="b"/> lies; -1 when the path does not use that road. O(n).
@@ -74,6 +73,14 @@ namespace Game.Simulation
             return -1f;
         }
 
+        /// <summary>
+        /// Where on the drive from city <paramref name="from"/> to <paramref name="to"/> (0–1) the spot <paramref name="t"/> of
+        /// the way from <paramref name="a"/> to <paramref name="b"/> lies; -1 when that is another road. O(1).
+        /// </summary>
+        public static float SpotOn(int from, int to, int a, int b, float t) =>
+            from == a && to == b ? t : from == b && to == a ? 1f - t : -1f;
+
+        /// <summary>The road joining two cities, or -1.</summary>
         public int RoadBetween(int a, int b)
         {
             for (int r = 0; r < RoadCount; r++)
@@ -169,7 +176,8 @@ namespace Game.Simulation
         }
     }
 
-    public enum RoadEvent { Ambush, Storm, Cave }
+    /// <summary>What can happen on the road. Bridge, Wounded and Trader are the small wayside choices.</summary>
+    public enum RoadEvent { Ambush, Storm, Cave, Bridge, Wounded, Trader }
 
     /// <summary>
     /// Road events waiting for the caravan, keyed by the distance at which they happen, on a

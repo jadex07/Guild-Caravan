@@ -58,6 +58,19 @@ namespace Game.Tests.PlayMode
                 c.renderMode = RenderMode.ScreenSpaceOverlay;
         }
 
+        /// <summary>Waits until <paramref name="done"/>, saying no to any wayside event on the way (bridge keeper, wounded traveller, trader).</summary>
+        private static IEnumerator Until(System.Func<bool> done, float seconds = 10f)
+        {
+            float end = Time.realtimeSinceStartup + seconds;
+            while (!done() && Time.realtimeSinceStartup < end)
+            {
+                var input = Object.FindAnyObjectByType<WorldMapInput>();
+                if (input != null && input.WaysideShown)
+                    input.Answer(false);
+                yield return null;
+            }
+        }
+
         private static IEnumerator Press()
         {
             yield return null; // HUD Update picks the action for this scene
@@ -104,9 +117,7 @@ namespace Game.Tests.PlayMode
             yield return Snap("2_march");
             input.caravan.speed = 200f;
 
-            float end = Time.realtimeSinceStartup + 10f;
-            while (!input.AmbushShown && Time.realtimeSinceStartup < end)
-                yield return null;
+            yield return Until(() => input.AmbushShown);
             Assert.IsTrue(input.AmbushShown, "goblins strike halfway");
             Assert.IsTrue(input.caravan.Paused);
             yield return Snap("2a_ambush");
@@ -118,9 +129,7 @@ namespace Game.Tests.PlayMode
             yield return null;
             Assert.AreEqual(Verdict.StartCargo - 1, train.Wagons, "the lost wagon is split off the end of the chain");
 
-            end = Time.realtimeSinceStartup + 10f;
-            while (GameState.Instance.CurrentCity != "Kumkale" && Time.realtimeSinceStartup < end)
-                yield return null;
+            yield return Until(() => GameState.Instance.CurrentCity == "Kumkale");
             Assert.AreEqual("Kumkale", GameState.Instance.CurrentCity);
             Assert.IsNull(inn.Active, "the quest is handed over on arrival");
             Assert.AreEqual(gold - loss + 40, GameState.Instance.Gold);
@@ -196,9 +205,7 @@ namespace Game.Tests.PlayMode
             var input = Object.FindAnyObjectByType<WorldMapInput>();
             input.caravan.speed = 200f;
             Assert.IsTrue(input.TravelTo(WorldMapInput.FindCity("Tuzla")));
-            float end = Time.realtimeSinceStartup + 10f;
-            while (!input.AmbushShown && Time.realtimeSinceStartup < end)
-                yield return null;
+            yield return Until(() => input.AmbushShown);
             Assert.IsTrue(input.AmbushShown);
             Assert.GreaterOrEqual(GameState.Instance.StormRoad, 0, "a storm hit a quarter of the way");
             StringAssert.Contains("Han", input.RouteAhead, "the storm sent the caravan round by Han");
@@ -283,9 +290,7 @@ namespace Game.Tests.PlayMode
             Assert.AreEqual(gold + 30, GameState.Instance.Gold);
             var mover = Object.FindAnyObjectByType<CaravanMover>();
             mover.speed = 200f;
-            float arrive = Time.realtimeSinceStartup + 10f;
-            while (GameState.Instance.CurrentCity != "Tuzla" && Time.realtimeSinceStartup < arrive)
-                yield return null;
+            yield return Until(() => GameState.Instance.CurrentCity == "Tuzla");
             Assert.AreEqual("Tuzla", GameState.Instance.CurrentCity, "the trip goes on after the fight");
             Assert.IsNull(GameState.Instance.TripTo);
             Assert.AreEqual(-1, GameState.Instance.StormRoad, "the storm is over once the trip ends");
@@ -337,14 +342,10 @@ namespace Game.Tests.PlayMode
             var input = Object.FindAnyObjectByType<WorldMapInput>();
             input.caravan.speed = 200f;
             Assert.IsTrue(input.TravelTo(WorldMapInput.FindCity("Yesilvadi")));
-            float end = Time.realtimeSinceStartup + 10f;
-            while (!input.AmbushShown && Time.realtimeSinceStartup < end)
-                yield return null;
+            yield return Until(() => input.AmbushShown);
             input.Flee();
             int gold = state.Gold;
-            end = Time.realtimeSinceStartup + 10f;
-            while (!input.CaveShown && Time.realtimeSinceStartup < end)
-                yield return null;
+            yield return Until(() => input.CaveShown);
             Assert.IsTrue(input.CaveShown, "the cave opens three quarters along the Han–Yesilvadi road");
             yield return Snap("10_cave_entrance");
             input.EnterCave();
@@ -365,7 +366,7 @@ namespace Game.Tests.PlayMode
                 int[] wounds = Hps(view.Battle);
                 view.NextRoom();
 
-                end = Time.realtimeSinceStartup + 20f;
+                float end = Time.realtimeSinceStartup + 20f;
                 BattleView next = null;
                 while ((next == null || next == view) && Time.realtimeSinceStartup < end)
                 {
@@ -397,9 +398,7 @@ namespace Game.Tests.PlayMode
             Assert.IsNull(state.Cave);
             Assert.AreEqual(gold + 20 + 40, state.Gold);
             Object.FindAnyObjectByType<CaravanMover>().speed = 200f;
-            end = Time.realtimeSinceStartup + 10f;
-            while (state.CurrentCity != "Yesilvadi" && Time.realtimeSinceStartup < end)
-                yield return null;
+            yield return Until(() => state.CurrentCity == "Yesilvadi");
             Assert.AreEqual("Yesilvadi", state.CurrentCity, "the trip goes on after the cave");
         }
 
@@ -439,9 +438,7 @@ namespace Game.Tests.PlayMode
             var input = Object.FindAnyObjectByType<WorldMapInput>();
             input.caravan.speed = 200f;
             Assert.IsTrue(input.TravelTo(WorldMapInput.FindCity(city)));
-            float end = Time.realtimeSinceStartup + 10f;
-            while (!input.AmbushShown && Time.realtimeSinceStartup < end)
-                yield return null;
+            yield return Until(() => input.AmbushShown);
             Assert.IsTrue(input.AmbushShown);
         }
 
@@ -464,18 +461,12 @@ namespace Game.Tests.PlayMode
             Assert.AreEqual(2, state.Cargo);
             yield return new WaitForSeconds(0.3f);
             yield return Snap("16_fled");
-            float end = Time.realtimeSinceStartup + 15f;
-            while (state.CurrentCity != "Demirgecit" && Time.realtimeSinceStartup < end)
-                yield return null;
+            yield return Until(() => state.CurrentCity == "Demirgecit", 15f);
             Assert.IsTrue(input.TravelTo(WorldMapInput.FindCity("Tuzla")));
-            end = Time.realtimeSinceStartup + 15f;
-            while (!input.AmbushShown && Time.realtimeSinceStartup < end)
-                yield return null;
+            yield return Until(() => input.AmbushShown, 15f);
             input.Flee();
             Assert.AreEqual(1, state.Cargo);
-            end = Time.realtimeSinceStartup + 15f;
-            while (state.Ended == null && Time.realtimeSinceStartup < end)
-                yield return null;
+            yield return Until(() => state.Ended != null, 15f);
             Assert.AreEqual("Zafer!", state.Ended, "the envoy made it before the Blood Moon");
             yield return Snap("17_victory");
 
@@ -523,6 +514,84 @@ namespace Game.Tests.PlayMode
             state.QuestTravelled = state.Inn.Active.Deadline + 1;
             Assert.IsTrue(state.CheckLost());
             yield return Snap("21_blood_moon");
+            state.NewRun();
+            yield return null;
+            yield return WaitForScene(SceneNames.Inn);
+        }
+
+        /// <summary>Sets out from <paramref name="from"/> to <paramref name="to"/> and waits for the given wayside event.</summary>
+        private static IEnumerator ToWayside(GameState state, string from, string to, RoadEvent kind)
+        {
+            state.CurrentCity = from;
+            state.Cargo = Verdict.StartCargo;
+            SceneManager.LoadScene(SceneNames.WorldMap);
+            yield return null;
+            yield return WaitForScene(SceneNames.WorldMap);
+            var input = Object.FindAnyObjectByType<WorldMapInput>();
+            input.caravan.speed = 200f;
+            Assert.IsTrue(input.TravelTo(WorldMapInput.FindCity(to)));
+            float end = Time.realtimeSinceStartup + 10f;
+            while (!input.WaysideShown && Time.realtimeSinceStartup < end)
+                yield return null;
+            Assert.IsTrue(input.WaysideShown, kind + " waits on the " + from + "–" + to + " road");
+            Assert.AreEqual(kind, input.Asked);
+            Assert.IsTrue(input.caravan.Paused);
+        }
+
+        /// <summary>Flees the ambush that follows and waits for the caravan to reach <paramref name="city"/>.</summary>
+        private static IEnumerator FleeAndArrive(GameState state, string city)
+        {
+            var input = Object.FindAnyObjectByType<WorldMapInput>();
+            yield return Until(() => input.AmbushShown);
+            input.Flee();
+            yield return Until(() => state.CurrentCity == city);
+            Assert.AreEqual(city, state.CurrentCity);
+        }
+
+        [UnityTest]
+        public IEnumerator Wayside_PayTheToll_TakeTheTraveller_Trade()
+        {
+            SceneManager.LoadScene(SceneNames.Boot);
+            yield return WaitForScene(SceneNames.Inn);
+            GameState state = GameState.Instance;
+            state.NewRun();
+            yield return null;
+            yield return WaitForScene(SceneNames.Inn);
+
+            // Bridge keeper on the Han–Kumkale road: pay the toll.
+            yield return ToWayside(state, SceneNames.HomeCity, "Kumkale", RoadEvent.Bridge);
+            yield return Snap("22_bridge_keeper");
+            var input = Object.FindAnyObjectByType<WorldMapInput>();
+            int gold = state.Gold;
+            Assert.IsTrue(input.Answer(true));
+            Assert.AreEqual(gold - 15, state.Gold, "the toll is paid");
+            Assert.IsFalse(input.caravan.Paused);
+            yield return FleeAndArrive(state, "Kumkale");
+
+            // Wounded traveller on the Han–Demirgecit road: take them along; they pay in the next city.
+            yield return ToWayside(state, SceneNames.HomeCity, "Demirgecit", RoadEvent.Wounded);
+            yield return Snap("23_wounded_traveller");
+            input = Object.FindAnyObjectByType<WorldMapInput>();
+            Assert.IsTrue(input.Answer(true));
+            Assert.AreEqual(25, state.PassengerGold);
+            yield return Until(() => input.AmbushShown);
+            input.Flee();
+            gold = state.Gold;
+            yield return Until(() => state.CurrentCity == "Demirgecit");
+            Assert.AreEqual(gold + 25, state.Gold, "the traveller pays on arrival");
+            Assert.AreEqual(0, state.PassengerGold);
+
+            // Wandering trader on the Yesilvadi–Tuzla road: trade gold for a silver goblet.
+            yield return ToWayside(state, "Yesilvadi", "Tuzla", RoadEvent.Trader);
+            yield return Snap("24_trader");
+            input = Object.FindAnyObjectByType<WorldMapInput>();
+            gold = state.Gold;
+            int items = state.Bag.Count;
+            Assert.IsTrue(input.Answer(true));
+            Assert.AreEqual(gold - 20, state.Gold);
+            Assert.AreEqual(items + 1, state.Bag.Count, "the goblet is in the bag");
+            yield return FleeAndArrive(state, "Tuzla");
+
             state.NewRun();
             yield return null;
             yield return WaitForScene(SceneNames.Inn);

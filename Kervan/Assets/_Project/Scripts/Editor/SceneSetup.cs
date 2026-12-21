@@ -21,6 +21,7 @@ namespace Game.Editor
                 CharacterAssembler.BuildAll();
             BuildBoot();
             GoblinCave();
+            WaysideEvents();
             WorldMapSceneBuilder.Build();
             BuildCity();
             BuildBattle();
@@ -191,6 +192,37 @@ namespace Game.Editor
             EditorUtility.SetDirty(cave);
             AssetDatabase.SaveAssets();
             return cave;
+        }
+
+        /// <summary>The bridge keeper, the wounded traveller and the trader, each on its own road.</summary>
+        private static void WaysideEvents()
+        {
+            LootData goblet = LootAsset("SilverGoblet", "Gümüş Kadeh", 35, 2);
+            Wayside("BridgeKeeper", RoadEvent.Bridge, "Köprü bekçisi", SceneNames.HomeCity, "Kumkale", 0.3f, 15, 20f, null);
+            Wayside("WoundedTraveller", RoadEvent.Wounded, "Yaralı yolcu", SceneNames.HomeCity, "Demirgecit", 0.3f, 25, 10f, null);
+            Wayside("Trader", RoadEvent.Trader, "Gezgin tüccar", "Yesilvadi", "Tuzla", 0.4f, 20, 0f, goblet);
+            AssetDatabase.SaveAssets();
+        }
+
+        private static void Wayside(string file, RoadEvent kind, string display, string roadA, string roadB, float along, int gold, float delay, LootData loot)
+        {
+            AssetUtil.EnsureFolder(Data + "Wayside");
+            string path = Data + "Wayside/" + file + ".asset";
+            var w = AssetDatabase.LoadAssetAtPath<RoadEventData>(path);
+            if (w == null)
+            {
+                w = ScriptableObject.CreateInstance<RoadEventData>();
+                AssetDatabase.CreateAsset(w, path);
+            }
+            w.kind = kind;
+            w.displayName = display;
+            w.roadA = roadA;
+            w.roadB = roadB;
+            w.along = along;
+            w.gold = gold;
+            w.delay = delay;
+            w.loot = loot;
+            EditorUtility.SetDirty(w);
         }
 
         private static EncounterData Encounter(string file, UnitData[] party, UnitData[] enemies, int reward, LootData[] loot)

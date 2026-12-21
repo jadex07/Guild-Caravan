@@ -1,4 +1,5 @@
 using Game.Runtime;
+using Game.Simulation;
 using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.Animations;
@@ -50,6 +51,46 @@ namespace Game.Editor
             AssetUtil.Spawn(AssetUtil.Nature + "Rock_Medium_1.fbx", group, at + side, Quaternion.Euler(0f, 20f, 0f), 2.6f);
             AssetUtil.Spawn(AssetUtil.Nature + "Rock_Medium_2.fbx", group, at + side * 1.4f + Vector3.forward * 1.6f, Quaternion.Euler(0f, 130f, 0f), 2.2f);
             AssetUtil.Spawn(AssetUtil.Nature + "Rock_Medium_3.fbx", group, at + side * 1.3f - Vector3.forward * 1.6f, Quaternion.Euler(0f, 250f, 0f), 2f);
+        }
+
+        /// <summary>Loads the wayside events and puts who waits there beside the road: a keeper at a fence gate, a fallen traveller, a trader's cart.</summary>
+        private static RoadEventData[] WaysideMarkers()
+        {
+            string[] guids = AssetDatabase.FindAssets("t:RoadEventData", new[] { "Assets/_Project/Data/Wayside" });
+            var events = new RoadEventData[guids.Length];
+            Transform group = AssetUtil.Group("Wayside");
+            const string units = "Assets/_Project/Prefabs/Units/";
+            for (int i = 0; i < guids.Length; i++)
+            {
+                RoadEventData e = events[i] = AssetDatabase.LoadAssetAtPath<RoadEventData>(AssetDatabase.GUIDToAssetPath(guids[i]));
+                Vector3 a = Vector3.zero, b = Vector3.zero;
+                foreach (var c in Cities)
+                {
+                    if (c.name == e.roadA) a = c.pos;
+                    if (c.name == e.roadB) b = c.pos;
+                }
+                Vector3 at = Vector3.Lerp(a, b, e.along), dir = (b - a).normalized;
+                Vector3 side = Vector3.Cross(Vector3.up, dir);
+                Quaternion faceRoad = Quaternion.LookRotation(-side);
+                GameObject who;
+                if (e.kind == RoadEvent.Bridge)
+                {
+                    who = AssetUtil.Spawn(units + "Guard.prefab", group, at + side * 2.6f, faceRoad, 1.6f);
+                    AssetUtil.Spawn(AssetUtil.Village + "Prop_WoodenFence_Single.fbx", group, at + side * 3.6f, Quaternion.LookRotation(dir), 1.6f);
+                    AssetUtil.Spawn(AssetUtil.Village + "Prop_WoodenFence_Single.fbx", group, at - side * 3.6f, Quaternion.LookRotation(dir), 1.6f);
+                }
+                else if (e.kind == RoadEvent.Wounded)
+                    who = AssetUtil.Spawn(units + "Archer.prefab", group, at + side * 2.6f + Vector3.up * 0.3f, faceRoad * Quaternion.Euler(0f, 0f, 80f), 1.6f);
+                else
+                {
+                    who = AssetUtil.Spawn(units + "Merchant.prefab", group, at + side * 2.4f, faceRoad, 1.6f);
+                    AssetUtil.Spawn(AssetUtil.Props + "Stall_Cart_Empty.fbx", group, at + side * 4.6f, faceRoad, 1.4f);
+                }
+                Animator anim = who != null ? who.GetComponentInChildren<Animator>() : null;
+                if (anim != null)
+                    anim.runtimeAnimatorController = MarchController(); // idle, not a T-pose
+            }
+            return events;
         }
 
         private static readonly string[] Rocks = { "Rock_Medium_1.fbx", "Rock_Medium_2.fbx", "Rock_Medium_3.fbx" };
@@ -108,6 +149,7 @@ namespace Game.Editor
             input.roads = roadData;
             input.cave = AssetDatabase.LoadAssetAtPath<CaveData>("Assets/_Project/Data/Caves/GoblinCave.asset");
             CaveMarker(input.cave);
+            input.wayside = WaysideMarkers();
             LineRenderer line = input.gameObject.AddComponent<LineRenderer>();
             // Unlit: a line renderer has no normals, and a lit shader turns that into NaN pixels that bloom spreads.
             Material routeMat = AssetUtil.ColorMaterial("Assets/_Project/Art/Materials/RouteLine.mat", new Color(1f, 0.82f, 0.25f));

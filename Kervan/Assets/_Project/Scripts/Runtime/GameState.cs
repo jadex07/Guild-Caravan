@@ -51,6 +51,9 @@ namespace Game.Runtime
         /// <summary>Road covered since the carried quest was taken, against its Blood Moon deadline.</summary>
         public float QuestTravelled;
 
+        /// <summary>What wounded travellers riding along pay when the caravan reaches the next city.</summary>
+        public int PassengerGold;
+
         /// <summary>The end screen's title once the run is won or lost; null while it goes on.</summary>
         public string Ended;
 
@@ -103,6 +106,7 @@ namespace Game.Runtime
             GoldAtTakeOff = 0;
             Cargo = Verdict.StartCargo;
             QuestTravelled = 0f;
+            PassengerGold = 0;
             Ended = null;
             Cave = null;
             CaveRoom = 0;

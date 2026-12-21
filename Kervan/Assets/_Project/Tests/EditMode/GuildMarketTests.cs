@@ -20,6 +20,16 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void Fits_ChecksTheLoadLeft()
+        {
+            var bag = new Bag(12);
+            bag.Add(new Loot("Demir Külçe", 15, 8));
+            Assert.IsTrue(bag.Fits(new Loot("Gümüş Kadeh", 35, 2)));
+            Assert.IsTrue(bag.Fits(new Loot("Taş", 1, 4)), "exactly full is fine");
+            Assert.IsFalse(bag.Fits(new Loot("Kalkan", 20, 5)));
+        }
+
+        [Test]
         public void Add_InsertsInPriceOrder()
         {
             var bag = new Bag(100);

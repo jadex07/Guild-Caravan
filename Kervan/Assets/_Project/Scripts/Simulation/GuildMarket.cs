@@ -68,6 +68,9 @@ namespace Game.Simulation
             }
         }
 
+        /// <summary>True when <paramref name="loot"/> still fits the load. O(n).</summary>
+        public bool Fits(Loot loot) => Weight + loot.Weight <= Capacity;
+
         /// <summary>Insertion: O(n), the bag stays sorted by <see cref="Order"/>.</summary>
         public void Add(Loot loot)
         {

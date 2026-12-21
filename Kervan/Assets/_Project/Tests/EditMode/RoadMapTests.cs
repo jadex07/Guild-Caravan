@@ -122,5 +122,29 @@ namespace Game.Tests.EditMode
             Assert.AreEqual(RoadEvent.Cave, e);
             Assert.IsFalse(events.Next(out _, out _));
         }
+
+        [Test]
+        public void SpotOn_CountsFromWhereTheCaravanSetOut()
+        {
+            Assert.AreEqual(0.3f, RoadMap.SpotOn(Han, Kumkale, Han, Kumkale, 0.3f), 1e-5f);
+            Assert.AreEqual(0.7f, RoadMap.SpotOn(Kumkale, Han, Han, Kumkale, 0.3f), 1e-5f, "driven the other way");
+            Assert.AreEqual(-1f, RoadMap.SpotOn(Han, Yesilvadi, Han, Kumkale, 0.3f), "another road");
+        }
+
+        [Test]
+        public void Scheduler_WaysideEventsComeOutByDistance()
+        {
+            var events = new EventScheduler();
+            events.Schedule(RoadEvent.Ambush, 18f);
+            events.Schedule(RoadEvent.Trader, 30f);
+            events.Schedule(RoadEvent.Bridge, 11f);
+            Assert.IsTrue(events.Due(12f, out RoadEvent e));
+            Assert.AreEqual(RoadEvent.Bridge, e);
+            Assert.IsFalse(events.Due(12f, out _));
+            Assert.IsTrue(events.Due(40f, out e));
+            Assert.AreEqual(RoadEvent.Ambush, e);
+            Assert.IsTrue(events.Due(40f, out e));
+            Assert.AreEqual(RoadEvent.Trader, e);
+        }
     }
 }
