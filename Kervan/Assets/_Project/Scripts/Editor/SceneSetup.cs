@@ -21,6 +21,7 @@ namespace Game.Editor
                 CharacterAssembler.BuildAll();
             BuildBoot();
             GoblinCave();
+            WaysideEvents();
             WorldMapSceneBuilder.Build();
             BuildCity();
             BuildBattle();
@@ -39,6 +40,10 @@ namespace Game.Editor
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = Color.black;
             new GameObject("Bootstrap").AddComponent<Bootstrap>();
+            InnLine line = new GameObject("InnLine").AddComponent<InnLine>();
+            line.merchant = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/Units/Merchant.prefab");
+            line.envoy = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/Units/Mage.prefab");
+            line.march = WorldMapSceneBuilder.MarchController();
             EditorSceneManager.SaveScene(scene, Scenes + SceneNames.Boot + ".unity");
         }
 
@@ -145,7 +150,7 @@ namespace Game.Editor
                 AssetDatabase.CreateAsset(e, path);
             }
             e.party = new[] { guard, archer, mage };
-            e.enemies = new[] { goblin, goblin, imp };
+            e.wave = Wave("GoblinRaid", goblin, goblin, imp);
             e.reward = 30;
             e.loot = new[]
             {
@@ -163,9 +168,9 @@ namespace Game.Editor
         private static CaveData GoblinCave()
         {
             EncounterData ambush = TestAmbush();
-            UnitData goblin = ambush.enemies[0], imp = ambush.enemies[2];
-            EncounterData first = Encounter("CaveRoom1", ambush.party, new[] { goblin, goblin, goblin }, 20, new LootData[0]);
-            EncounterData last = Encounter("CaveRoom2", ambush.party, new[] { goblin, goblin, imp }, 40, new[]
+            UnitData goblin = ambush.Enemies[0], imp = ambush.Enemies[2];
+            EncounterData first = Encounter("CaveRoom1", ambush.party, Wave("GoblinPack", goblin, goblin, goblin), 20, new LootData[0]);
+            EncounterData last = Encounter("CaveRoom2", ambush.party, Wave("ImpGuard", goblin, goblin, imp), 40, new[]
             {
                 LootAsset("CrystalCrown", "Kristal Taç", 60, 2),
                 LootAsset("OldMap", "Eski Harita", 35, 1)
@@ -189,7 +194,54 @@ namespace Game.Editor
             return cave;
         }
 
-        private static EncounterData Encounter(string file, UnitData[] party, UnitData[] enemies, int reward, LootData[] loot)
+        /// <summary>The bridge keeper, the wounded traveller and the trader, each on its own road.</summary>
+        private static void WaysideEvents()
+        {
+            LootData goblet = LootAsset("SilverGoblet", "Gümüş Kadeh", 35, 2);
+            Wayside("BridgeKeeper", RoadEvent.Bridge, "Köprü bekçisi", SceneNames.HomeCity, "Kumkale", 0.3f, 15, 20f, null);
+            Wayside("WoundedTraveller", RoadEvent.Wounded, "Yaralı yolcu", SceneNames.HomeCity, "Demirgecit", 0.3f, 25, 10f, null);
+            Wayside("Trader", RoadEvent.Trader, "Gezgin tüccar", "Yesilvadi", "Tuzla", 0.4f, 20, 0f, goblet);
+            AssetDatabase.SaveAssets();
+        }
+
+        private static void Wayside(string file, RoadEvent kind, string display, string roadA, string roadB, float along, int gold, float delay, LootData loot)
+        {
+            AssetUtil.EnsureFolder(Data + "Wayside");
+            string path = Data + "Wayside/" + file + ".asset";
+            var w = AssetDatabase.LoadAssetAtPath<RoadEventData>(path);
+            if (w == null)
+            {
+                w = ScriptableObject.CreateInstance<RoadEventData>();
+                AssetDatabase.CreateAsset(w, path);
+            }
+            w.kind = kind;
+            w.displayName = display;
+            w.roadA = roadA;
+            w.roadB = roadB;
+            w.along = along;
+            w.gold = gold;
+            w.delay = delay;
+            w.loot = loot;
+            EditorUtility.SetDirty(w);
+        }
+
+        /// <summary>Creates or updates an enemy wave asset.</summary>
+        private static EnemyWaveData Wave(string file, params UnitData[] enemies)
+        {
+            AssetUtil.EnsureFolder(Data + "Waves");
+            string path = Data + "Waves/" + file + ".asset";
+            var w = AssetDatabase.LoadAssetAtPath<EnemyWaveData>(path);
+            if (w == null)
+            {
+                w = ScriptableObject.CreateInstance<EnemyWaveData>();
+                AssetDatabase.CreateAsset(w, path);
+            }
+            w.enemies = enemies;
+            EditorUtility.SetDirty(w);
+            return w;
+        }
+
+        private static EncounterData Encounter(string file, UnitData[] party, EnemyWaveData wave, int reward, LootData[] loot)
         {
             string path = Data + "Encounters/" + file + ".asset";
             var e = AssetDatabase.LoadAssetAtPath<EncounterData>(path);
@@ -199,7 +251,7 @@ namespace Game.Editor
                 AssetDatabase.CreateAsset(e, path);
             }
             e.party = party;
-            e.enemies = enemies;
+            e.wave = wave;
             e.reward = reward;
             e.loot = loot;
             EditorUtility.SetDirty(e);

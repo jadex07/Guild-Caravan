@@ -43,13 +43,16 @@ namespace Game.Runtime
         public int[] Formation;
 
         /// <summary>The caravan's loot; it can carry 12 weight.</summary>
-        public Bag Bag = new Bag(12);
+        public GuildMarketBoard Bag = new GuildMarketBoard(12);
 
         /// <summary>Cargo wagons the caravan still has; an ambush fled leaves one behind.</summary>
         public int Cargo = Verdict.StartCargo;
 
         /// <summary>Road covered since the carried quest was taken, against its Blood Moon deadline.</summary>
         public float QuestTravelled;
+
+        /// <summary>What wounded travellers riding along pay when the caravan reaches the next city.</summary>
+        public int PassengerGold;
 
         /// <summary>The end screen's title once the run is won or lost; null while it goes on.</summary>
         public string Ended;
@@ -99,10 +102,11 @@ namespace Game.Runtime
             TripTo = TripNext = null;
             StormRoad = -1;
             Formation = null;
-            Bag = new Bag(12);
+            Bag = new GuildMarketBoard(12);
             GoldAtTakeOff = 0;
             Cargo = Verdict.StartCargo;
             QuestTravelled = 0f;
+            PassengerGold = 0;
             Ended = null;
             Cave = null;
             CaveRoom = 0;

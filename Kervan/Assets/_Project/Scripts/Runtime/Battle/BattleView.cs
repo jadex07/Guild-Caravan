@@ -57,6 +57,14 @@ namespace Game.Runtime
         private readonly Vector3[] popupAt = new Vector3[12];
         private readonly float[] popupAge = new float[12];
 
+        // Time Rune: the screen edges glow blue-purple and fade.
+        private const float GlowTime = 0.6f, GlowPeak = 0.7f;
+        private Image vignette;
+        private float glowAge = GlowTime;
+
+        /// <summary>How strong the Time Rune glow is now (0 = gone).</summary>
+        public float RuneGlow => vignette != null ? vignette.color.a : 0f;
+
         /// <summary>The room being fought when in a cave, with rooms still after it.</summary>
         public bool MoreRooms => InCave && GameState.Instance.CaveRoom + 1 < GameState.Instance.Cave.rooms.Length;
         public bool InCave => GameState.Instance.Cave != null;
@@ -106,11 +114,11 @@ namespace Game.Runtime
         /// <summary>A cave room brings its own enemies: their models take the spots of the scene's.</summary>
         private void SwapEnemies()
         {
-            for (int k = 0; k < encounter.enemies.Length && encounter.party.Length + k < fighters.Length; k++)
+            for (int k = 0; k < encounter.Enemies.Length && encounter.party.Length + k < fighters.Length; k++)
             {
                 int i = encounter.party.Length + k;
                 Transform old = fighters[i].transform;
-                GameObject go = Instantiate(encounter.enemies[k].prefab, old.position, old.rotation, old.parent);
+                GameObject go = Instantiate(encounter.Enemies[k].prefab, old.position, old.rotation, old.parent);
                 var col = go.AddComponent<CapsuleCollider>();
                 col.center = new Vector3(0f, 0.9f, 0f);
                 col.height = 1.8f;
@@ -175,6 +183,11 @@ namespace Game.Runtime
 
         private void Update()
         {
+            if (glowAge < GlowTime)
+            {
+                glowAge += Time.unscaledDeltaTime;
+                SetGlow(GlowPeak * (1f - Mathf.Clamp01(glowAge / GlowTime)));
+            }
             if (dirty)
             {
                 dirty = false;
@@ -266,7 +279,7 @@ namespace Game.Runtime
         /// <summary>A won fight's loot goes into the bag; greedy Auto-Load leaves behind what no longer fits.</summary>
         private void TakeLoot()
         {
-            Bag bag = GameState.Instance.Bag;
+            GuildMarketBoard bag = GameState.Instance.Bag;
             string got = "";
             foreach (LootData l in encounter.loot)
             {
@@ -368,6 +381,8 @@ namespace Game.Runtime
             Place();
             for (int i = 0; i < fighters.Length; i++)
                 fighters[i].transform.position = goals[i];
+            glowAge = 0f;
+            SetGlow(GlowPeak);
             dirty = true;
             return true;
         }
@@ -539,6 +554,44 @@ namespace Game.Runtime
             }
         }
 
+        private void SetGlow(float a)
+        {
+            Color c = vignette.color;
+            c.a = a;
+            vignette.color = c;
+            vignette.enabled = a > 0f;
+        }
+
+        /// <summary>A full-screen image, clear in the middle and blue-purple towards the edges; drawn behind the buttons.</summary>
+        private static Image MakeVignette(Transform root)
+        {
+            const int size = 128;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x + 0.5f) / size * 2f - 1f, dy = (y + 0.5f) / size * 2f - 1f;
+                    float edge = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.7f, 1.4f, Mathf.Sqrt(dx * dx + dy * dy)));
+                    px[y * size + x] = new Color32(255, 255, 255, (byte)(edge * 255f));
+                }
+            tex.SetPixels32(px);
+            tex.Apply();
+
+            var go = new GameObject("RuneVignette", typeof(RectTransform), typeof(Image));
+            var rt = (RectTransform)go.transform;
+            rt.SetParent(root, false);
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = rt.offsetMax = Vector2.zero;
+            Image img = go.GetComponent<Image>();
+            img.sprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+            img.color = new Color(0.45f, 0.3f, 1f, 0f);
+            img.raycastTarget = false;
+            img.enabled = false;
+            return img;
+        }
+
         private void MakeHud()
         {
             var canvasGo = new GameObject("BattleHUD", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
@@ -550,6 +603,7 @@ namespace Game.Runtime
             Transform root = canvasGo.transform;
             hudRoot = (RectTransform)root;
             hudCanvas = canvasGo.GetComponent<Canvas>();
+            vignette = MakeVignette(root);
 
             status = SceneNav.Label(SceneNav.Panel(root, "Status", new Vector2(0.5f, 1f), new Vector2(-520f, -80f), new Vector2(1040f, 48f)).transform, font, 24, TextAnchor.MiddleCenter);
 

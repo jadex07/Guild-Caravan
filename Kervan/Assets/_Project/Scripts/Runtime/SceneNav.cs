@@ -174,10 +174,10 @@ namespace Game.Runtime
         {
             sortDescending = column == sortColumn ? !sortDescending : column != 0;
             sortColumn = column;
-            Bag bag = GameState.Instance.Bag;
-            if (column == 0) bag.SortBy(sortDescending ? Bag.ByNameDesc : Bag.ByNameAsc);
-            else if (column == 1) bag.SortBy(sortDescending ? Bag.ByPriceDesc : Bag.ByPriceAsc);
-            else bag.SortBy(sortDescending ? Bag.ByWeightDesc : Bag.ByWeightAsc);
+            GuildMarketBoard bag = GameState.Instance.Bag;
+            if (column == 0) bag.SortBy(sortDescending ? GuildMarketBoard.ByNameDesc : GuildMarketBoard.ByNameAsc);
+            else if (column == 1) bag.SortBy(sortDescending ? GuildMarketBoard.ByPriceDesc : GuildMarketBoard.ByPriceAsc);
+            else bag.SortBy(sortDescending ? GuildMarketBoard.ByWeightDesc : GuildMarketBoard.ByWeightAsc);
             RefreshMarket();
         }
 
@@ -193,7 +193,7 @@ namespace Game.Runtime
 
         private void RefreshMarket()
         {
-            Bag bag = GameState.Instance.Bag;
+            GuildMarketBoard bag = GameState.Instance.Bag;
             for (int c = 0; c < headers.Length; c++)
                 headers[c].text = HeaderNames[c] + (c == sortColumn ? (sortDescending ? " ↓" : " ↑") : "");
             for (int i = 0; i < MarketRows; i++)

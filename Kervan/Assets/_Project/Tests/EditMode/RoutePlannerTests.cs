@@ -3,14 +3,14 @@ using NUnit.Framework;
 
 namespace Game.Tests.EditMode
 {
-    public sealed class RoadMapTests
+    public sealed class RoutePlannerTests
     {
         private const int Han = 0, Kumkale = 1, Demirgecit = 2, Yesilvadi = 3, Tuzla = 4;
 
         /// <summary>The game's map: no road between Han and Tuzla.</summary>
-        private static RoadMap GameMap()
+        private static RoutePlanner GameMap()
         {
-            var map = new RoadMap(new[] { "Han", "Kumkale", "Demirgecit", "Yesilvadi", "Tuzla" });
+            var map = new RoutePlanner(new[] { "Han", "Kumkale", "Demirgecit", "Yesilvadi", "Tuzla" });
             map.AddRoad(Han, Kumkale, 37f);
             map.AddRoad(Han, Demirgecit, 33f);
             map.AddRoad(Han, Yesilvadi, 35f);
@@ -30,7 +30,7 @@ namespace Game.Tests.EditMode
         [Test]
         public void Dijkstra_FindsTheShortestRoute()
         {
-            RoadMap map = GameMap();
+            RoutePlanner map = GameMap();
             var path = new int[5];
             int n = map.Dijkstra(Han, Tuzla, path, out float cost);
             CollectionAssert.AreEqual(new[] { Han, Demirgecit, Tuzla }, Route(path, n));
@@ -41,7 +41,7 @@ namespace Game.Tests.EditMode
         public void Bfs_FindsTheFewestRoads_EvenWhenLonger()
         {
             // A long direct road and a short way round: BFS takes the direct one, Dijkstra the short one.
-            var map = new RoadMap(new[] { "A", "B", "C" });
+            var map = new RoutePlanner(new[] { "A", "B", "C" });
             map.AddRoad(0, 2, 100f);
             map.AddRoad(0, 1, 10f);
             map.AddRoad(1, 2, 10f);
@@ -57,7 +57,7 @@ namespace Game.Tests.EditMode
         [Test]
         public void Storm_MakesDijkstraGoAround()
         {
-            RoadMap map = GameMap();
+            RoutePlanner map = GameMap();
             map.SetWeather(map.RoadBetween(Demirgecit, Tuzla), 4f);
             var path = new int[5];
             int n = map.Dijkstra(Demirgecit, Tuzla, path, out float cost);
@@ -72,7 +72,7 @@ namespace Game.Tests.EditMode
         [Test]
         public void SameCityOrUnreachable()
         {
-            var map = new RoadMap(new[] { "A", "B", "C" });
+            var map = new RoutePlanner(new[] { "A", "B", "C" });
             map.AddRoad(0, 1, 5f);
             var path = new int[3];
             Assert.AreEqual(1, map.Dijkstra(0, 0, path, out float zero));
@@ -101,7 +101,7 @@ namespace Game.Tests.EditMode
         [Test]
         public void DistanceAlong_FindsTheSpotOnARoadInEitherDirection()
         {
-            RoadMap map = GameMap();
+            RoutePlanner map = GameMap();
             int[] there = { Kumkale, Han, Yesilvadi };
             Assert.AreEqual(37f + 0.75f * 35f, map.DistanceAlong(there, 3, Han, Yesilvadi, 0.75f), 1e-4f);
             int[] back = { Yesilvadi, Han };
@@ -121,6 +121,30 @@ namespace Game.Tests.EditMode
             Assert.IsTrue(events.Next(out e, out at));
             Assert.AreEqual(RoadEvent.Cave, e);
             Assert.IsFalse(events.Next(out _, out _));
+        }
+
+        [Test]
+        public void SpotOn_CountsFromWhereTheCaravanSetOut()
+        {
+            Assert.AreEqual(0.3f, RoutePlanner.SpotOn(Han, Kumkale, Han, Kumkale, 0.3f), 1e-5f);
+            Assert.AreEqual(0.7f, RoutePlanner.SpotOn(Kumkale, Han, Han, Kumkale, 0.3f), 1e-5f, "driven the other way");
+            Assert.AreEqual(-1f, RoutePlanner.SpotOn(Han, Yesilvadi, Han, Kumkale, 0.3f), "another road");
+        }
+
+        [Test]
+        public void Scheduler_WaysideEventsComeOutByDistance()
+        {
+            var events = new EventScheduler();
+            events.Schedule(RoadEvent.Ambush, 18f);
+            events.Schedule(RoadEvent.Trader, 30f);
+            events.Schedule(RoadEvent.Bridge, 11f);
+            Assert.IsTrue(events.Due(12f, out RoadEvent e));
+            Assert.AreEqual(RoadEvent.Bridge, e);
+            Assert.IsFalse(events.Due(12f, out _));
+            Assert.IsTrue(events.Due(40f, out e));
+            Assert.AreEqual(RoadEvent.Ambush, e);
+            Assert.IsTrue(events.Due(40f, out e));
+            Assert.AreEqual(RoadEvent.Trader, e);
         }
     }
 }

@@ -3,7 +3,7 @@ using NUnit.Framework;
 
 namespace Game.Tests.EditMode
 {
-    public sealed class GuildMarketTests
+    public sealed class GuildMarketBoardTests
     {
         // Same numbers as the loot assets.
         private static Loot Dagger => new Loot("Goblin Hançeri", 12, 2);
@@ -11,7 +11,7 @@ namespace Game.Tests.EditMode
         private static Loot Horn => new Loot("İmp Boynuzu", 25, 3);
         private static Loot Ingot => new Loot("Demir Külçe", 15, 8);
 
-        private static string[] Names(Bag bag)
+        private static string[] Names(GuildMarketBoard bag)
         {
             var names = new string[bag.Count];
             for (int i = 0; i < bag.Count; i++)
@@ -20,9 +20,19 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void Fits_ChecksTheLoadLeft()
+        {
+            var bag = new GuildMarketBoard(12);
+            bag.Add(new Loot("Demir Külçe", 15, 8));
+            Assert.IsTrue(bag.Fits(new Loot("Gümüş Kadeh", 35, 2)));
+            Assert.IsTrue(bag.Fits(new Loot("Taş", 1, 4)), "exactly full is fine");
+            Assert.IsFalse(bag.Fits(new Loot("Kalkan", 20, 5)));
+        }
+
+        [Test]
         public void Add_InsertsInPriceOrder()
         {
-            var bag = new Bag(100);
+            var bag = new GuildMarketBoard(100);
             bag.Add(Dagger);
             bag.Add(Ring);
             bag.Add(Ingot);
@@ -35,33 +45,33 @@ namespace Game.Tests.EditMode
         [Test]
         public void SortBy_ReordersAndLaterAddsFollowTheNewColumn()
         {
-            var bag = new Bag(100);
+            var bag = new GuildMarketBoard(100);
             bag.Add(Dagger);
             bag.Add(Ring);
             bag.Add(Ingot);
-            bag.SortBy(Bag.ByWeightDesc);
+            bag.SortBy(GuildMarketBoard.ByWeightDesc);
             CollectionAssert.AreEqual(new[] { "Demir Külçe", "Goblin Hançeri", "Gümüş Yüzük" }, Names(bag));
             bag.Add(Horn);
             CollectionAssert.AreEqual(new[] { "Demir Külçe", "İmp Boynuzu", "Goblin Hançeri", "Gümüş Yüzük" }, Names(bag));
-            bag.SortBy(Bag.ByNameAsc);
+            bag.SortBy(GuildMarketBoard.ByNameAsc);
             Assert.AreEqual("Demir Külçe", bag[0].Name);
         }
 
         [Test]
         public void SortBy_IsStableOnTies()
         {
-            var bag = new Bag(100);
+            var bag = new GuildMarketBoard(100);
             bag.Add(new Loot("A", 10, 2));
             bag.Add(new Loot("B", 20, 2));
             bag.Add(new Loot("C", 30, 2));
-            bag.SortBy(Bag.ByWeightAsc); // all the same weight: price order stays
+            bag.SortBy(GuildMarketBoard.ByWeightAsc); // all the same weight: price order stays
             CollectionAssert.AreEqual(new[] { "C", "B", "A" }, Names(bag));
         }
 
         [Test]
         public void AutoLoad_GreedyKeepsBestGoldPerWeight()
         {
-            var bag = new Bag(12);
+            var bag = new GuildMarketBoard(12);
             bag.Add(Dagger);
             bag.Add(Ring);
             bag.Add(Horn);
@@ -77,7 +87,7 @@ namespace Game.Tests.EditMode
         [Test]
         public void AutoLoad_SkipsATooHeavyOneButTakesALighterOneAfterIt()
         {
-            var bag = new Bag(5);
+            var bag = new GuildMarketBoard(5);
             bag.Add(new Loot("Heavy", 40, 4));  // 10 per weight
             bag.Add(new Loot("Big", 27, 3));    // 9 per weight, no longer fits after Heavy
             bag.Add(new Loot("Light", 5, 1));   // 5 per weight, still fits
@@ -91,7 +101,7 @@ namespace Game.Tests.EditMode
         [Test]
         public void AutoLoad_LeavesNothingWhenEverythingFits()
         {
-            var bag = new Bag(12);
+            var bag = new GuildMarketBoard(12);
             bag.Add(Ingot);
             Assert.AreEqual(0, bag.AutoLoad().Length);
             Assert.AreEqual(1, bag.Count);
@@ -100,7 +110,7 @@ namespace Game.Tests.EditMode
         [Test]
         public void RemoveAt_ClosesTheGap()
         {
-            var bag = new Bag(100);
+            var bag = new GuildMarketBoard(100);
             bag.Add(Dagger);
             bag.Add(Ring);
             bag.Add(Horn);

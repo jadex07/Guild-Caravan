@@ -8,15 +8,18 @@ namespace Game.Runtime
     public sealed class EncounterData : ScriptableObject
     {
         public UnitData[] party;
-        public UnitData[] enemies;
+        public EnemyWaveData wave;
         public int reward = 30;
         /// <summary>Dropped when the fight is won.</summary>
         public LootData[] loot;
 
-        /// <summary>Every unit in battle order: party first, then enemies.</summary>
-        public UnitData Unit(int i) => i < party.Length ? party[i] : enemies[i - party.Length];
+        /// <summary>The wave's units.</summary>
+        public UnitData[] Enemies => wave.enemies;
 
-        public int Count => party.Length + enemies.Length;
+        /// <summary>Every unit in battle order: party first, then enemies.</summary>
+        public UnitData Unit(int i) => i < party.Length ? party[i] : Enemies[i - party.Length];
+
+        public int Count => party.Length + Enemies.Length;
 
         /// <summary>A side's strength for the flee rule: the sum of its units' power.</summary>
         public static int Power(UnitData[] side)
@@ -31,6 +34,7 @@ namespace Game.Runtime
         public Battle ToBattle()
         {
             var fighters = new Fighter[Count];
+            UnitData[] enemies = Enemies;
             for (int i = 0; i < party.Length; i++)
                 fighters[i] = party[i].ToFighter(Side.Party, "");
             for (int i = 0; i < enemies.Length; i++)
