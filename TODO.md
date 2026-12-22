@@ -61,6 +61,7 @@ Update'te çöp yok, veri ScriptableObject'te, testsiz merge yok, her koleksiyon
   - [x] Fırtına önümüzdeki yolu 4 kat zorlaştırır, Dijkstra rotayı yeniden hesaplar; savaştan sonra rota kaldığı yerden sürer
   - [x] Oynanabilir demo: han → görev → rota → fırtına/pusu → savaş/kaç → teslim → pazar → liderlik
   - [x] Kazanma/kaybetme (`Verdict`): Lider Şövalye düşerse, 3 vagon da pusularda giderse ya da VIP elçinin Kanlı Ay süresi (120 birim) dolarsa kaybedilir; elçiyi Tuzla'ya en az 1 vagonla götürmek kazandırır. Sonuç ekranı + Yeniden Başla (liderlik tablosu kalır)
+  - [x] Şehirden asker alma (`RecruitData`, "Asker Al"): en fazla 3 asker; her askerle düşmanlar bir kişi, ödül 10 altın artar. Savaşta sıra işareti (halka + ok)
 - [ ] **Ek (README dışı, sonra):** `CityData` (seed) + `CityBuilder`, kaydet/yükle, ana menü, build
 
 ## Bilinen küçük işler

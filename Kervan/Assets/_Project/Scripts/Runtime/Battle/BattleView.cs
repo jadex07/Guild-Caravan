@@ -66,6 +66,14 @@ namespace Game.Runtime
         /// <summary>How strong the Time Rune glow is now (0 = gone).</summary>
         public float RuneGlow => vignette != null ? vignette.color.a : 0f;
 
+        // Turn marker: a ring under whoever acts and an arrow over its name; gold for the party, red for the enemy.
+        private static readonly Color PartyMark = new Color(1f, 0.85f, 0.3f), EnemyMark = new Color(1f, 0.35f, 0.25f);
+        private Image ring;
+        private Text arrow;
+
+        /// <summary>The fighter the turn marker stands with, or -1.</summary>
+        public int Marked { get; private set; } = -1;
+
         /// <summary>The room being fought when in a cave, with rooms still after it.</summary>
         public bool MoreRooms => InCave && GameState.Instance.CaveRoom + 1 < GameState.Instance.Cave.rooms.Length;
         public bool InCave => GameState.Instance.Cave != null;
@@ -78,7 +86,8 @@ namespace Game.Runtime
                 SwapEnemies();
                 CaveLook();
             }
-            Battle = encounter.ToBattle();
+            Reinforce(GameState.Instance.Hired);
+            Battle = encounter.ToBattle(GameState.Instance.Hired);
             // Deeper in the cave the party carries its wounds; the fallen get back up with 1 HP.
             int[] carried = InCave ? GameState.Instance.CaveHp : null;
             for (int i = 0; carried != null && i < carried.Length; i++)
@@ -110,6 +119,7 @@ namespace Game.Runtime
                     fighters[i].transform.position = goals[i];
             }
             MakeHud();
+            MakeMarker();
             popupPool = new ObjectPool<Text>(MakePopup, popups.Length);
         }
 
@@ -120,16 +130,49 @@ namespace Game.Runtime
             {
                 int i = encounter.party.Length + k;
                 Transform old = fighters[i].transform;
-                GameObject go = Instantiate(encounter.Enemies[k].prefab, old.position, old.rotation, old.parent);
-                var col = go.AddComponent<CapsuleCollider>();
-                col.center = new Vector3(0f, 0.9f, 0f);
-                col.height = 1.8f;
-                col.radius = 0.45f;
-                fighters[i] = go.GetComponent<Animator>();
+                fighters[i] = Stand(encounter.Enemies[k], old.position, old.rotation, old.parent);
                 old.gameObject.SetActive(false);
                 Destroy(old.gameObject);
             }
         }
+
+        private static Animator Stand(UnitData unit, Vector3 at, Quaternion facing, Transform parent)
+        {
+            GameObject go = Instantiate(unit.prefab, at, facing, parent);
+            var col = go.AddComponent<CapsuleCollider>();
+            col.center = new Vector3(0f, 0.9f, 0f);
+            col.height = 1.8f;
+            col.radius = 0.45f;
+            return go.GetComponent<Animator>();
+        }
+
+        /// <summary>
+        /// Hired soldiers and the enemies they draw line up behind the scene's own fighters, and the camera steps back
+        /// until both ends of the line fit.
+        /// </summary>
+        private void Reinforce(UnitData[] hired)
+        {
+            if (hired.Length == 0)
+                return;
+            UnitData[] ours = encounter.PartyWith(hired), theirs = encounter.EnemiesAgainst(hired.Length);
+            int p = encounter.party.Length, e = encounter.Enemies.Length;
+            var all = new Animator[ours.Length + theirs.Length];
+            for (int i = 0; i < ours.Length; i++)
+                all[i] = i < p ? fighters[i] : StandBehind(ours[i], fighters[0].transform, fighters[1].transform, i);
+            for (int i = 0; i < theirs.Length; i++)
+                all[ours.Length + i] = i < e ? fighters[p + i] : StandBehind(theirs[i], fighters[p].transform, fighters[p + 1].transform, i);
+            fighters = all;
+
+            Transform c = Camera.main.transform;
+            var middle = new Vector3(0f, 1f, 0f);
+            float end = Mathf.Abs(all[ours.Length - 1].transform.position.x) + 0.9f;
+            float seen = (c.position - middle).magnitude * Mathf.Tan(Camera.main.fieldOfView * 0.5f * Mathf.Deg2Rad) * Camera.main.aspect;
+            c.position = middle + (c.position - middle) * Mathf.Max(1f, end / seen);
+        }
+
+        /// <summary>Place <paramref name="i"/> in a line that starts at <paramref name="first"/> and runs through <paramref name="second"/>.</summary>
+        private static Animator StandBehind(UnitData unit, Transform first, Transform second, int i) =>
+            Stand(unit, first.position + (second.position - first.position) * i, first.rotation, first.parent);
 
         /// <summary>Cold stone and dark: the clearing dimmed into a cave, the trees lost in the fog.</summary>
         private static void CaveLook()
@@ -341,6 +384,13 @@ namespace Game.Runtime
             Quaternion face = cam.transform.rotation;
             for (int i = 0; i < bars.Count; i++)
                 bars[i].SetPositionAndRotation(fighters[i].transform.position + Vector3.up * (barHeights[i] - fighters[i].transform.position.y), face);
+            if (Marked >= 0)
+            {
+                float beat = Mathf.Abs(Mathf.Sin(Time.time * 4f));
+                ring.transform.position = fighters[Marked].transform.position + Vector3.up * 0.03f;
+                ring.transform.localScale = Vector3.one * (0.01f + 0.001f * beat);
+                ((RectTransform)arrow.transform).anchoredPosition = new Vector2(0f, 10f * beat);
+            }
             for (int i = 0; i < popups.Length; i++)
             {
                 Text t = popups[i];
@@ -387,6 +437,7 @@ namespace Game.Runtime
             Place();
             for (int i = 0; i < fighters.Length; i++)
                 fighters[i].transform.position = goals[i];
+            status.text = ""; // it named the fighter whose turn was taken back
             glowAge = 0f;
             SetGlow(GlowPeak);
             dirty = true;
@@ -456,6 +507,7 @@ namespace Game.Runtime
             dirty = true;
             foreach (TurnEvent e in events)
             {
+                Mark(e.Actor);
                 Fighter actor = Battle.Fighters[e.Actor];
                 if (e.Move == Move.Defend)
                 {
@@ -510,13 +562,15 @@ namespace Game.Runtime
         {
             Outcome outcome = Battle.Outcome;
             bool idle = !Busy && outcome == Outcome.None;
+            if (!Busy)
+                Mark(idle && !Battle.Arranging ? Battle.CurrentIndex : -1);
 
             for (int i = 0; i < fills.Count; i++)
             {
                 Fighter f = Battle.Fighters[i];
                 fills[i].anchorMax = new Vector2((float)shownHp[i] / f.MaxHp, 1f);
                 hpTexts[i].text = f.Name + "  " + shownHp[i] + "/" + f.MaxHp;
-                hpTexts[i].color = i == selected ? new Color(1f, 0.85f, 0.3f) : Color.white;
+                hpTexts[i].color = i == selected ? PartyMark : i == Marked ? ring.color : Color.white;
                 bars[i].gameObject.SetActive(shownHp[i] > 0);
             }
 
@@ -558,6 +612,56 @@ namespace Game.Runtime
                 leave.gameObject.SetActive(more);
                 ((RectTransform)result.transform).anchoredPosition = new Vector2(more ? 10f : -150f, 24f);
             }
+        }
+
+        /// <summary>Moves the turn marker to a fighter; -1 hides it.</summary>
+        private void Mark(int fighter)
+        {
+            if (fighter == Marked)
+                return;
+            Marked = fighter;
+            dirty = true; // the name takes the marker's colour
+            ring.gameObject.SetActive(fighter >= 0);
+            arrow.gameObject.SetActive(fighter >= 0);
+            if (fighter < 0)
+                return;
+            ring.color = arrow.color = Battle.Fighters[fighter].Side == Side.Party ? PartyMark : EnemyMark;
+            arrow.transform.SetParent(bars[fighter], false);
+        }
+
+        private void MakeMarker()
+        {
+            const int size = 128;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x + 0.5f) / size * 2f - 1f, dy = (y + 0.5f) / size * 2f - 1f, r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float band = Mathf.InverseLerp(0.7f, 0.78f, r) * Mathf.InverseLerp(1f, 0.92f, r);
+                    float fill = r < 0.74f ? 0.25f : 0f;
+                    px[y * size + x] = new Color32(255, 255, 255, (byte)(Mathf.Max(band, fill) * 255f));
+                }
+            tex.SetPixels32(px);
+            tex.Apply();
+
+            var go = new GameObject("TurnRing", typeof(RectTransform), typeof(Canvas), typeof(Image));
+            go.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
+            var rt = (RectTransform)go.transform;
+            rt.sizeDelta = new Vector2(130f, 130f);
+            rt.rotation = Quaternion.Euler(90f, 0f, 0f);
+            ring = go.GetComponent<Image>();
+            ring.sprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+            go.SetActive(false);
+
+            arrow = SceneNav.Label(bars[0], font, 56, TextAnchor.LowerCenter);
+            arrow.text = "▼";
+            arrow.gameObject.AddComponent<Outline>();
+            var art = (RectTransform)arrow.transform;
+            art.anchorMin = art.anchorMax = new Vector2(0.5f, 1f);
+            art.pivot = new Vector2(0.5f, 0f);
+            art.sizeDelta = new Vector2(80f, 66f);
+            arrow.gameObject.SetActive(false);
         }
 
         private void SetGlow(float a)

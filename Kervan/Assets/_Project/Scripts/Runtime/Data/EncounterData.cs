@@ -21,6 +21,28 @@ namespace Game.Runtime
 
         public int Count => party.Length + Enemies.Length;
 
+        /// <summary>Extra gold a win pays for every hired soldier, as the enemies grow with them.</summary>
+        public const int RewardPerSoldier = 10;
+
+        /// <summary>The party with its hired soldiers at the back.</summary>
+        public UnitData[] PartyWith(UnitData[] hired)
+        {
+            var all = new UnitData[party.Length + hired.Length];
+            party.CopyTo(all, 0);
+            hired.CopyTo(all, party.Length);
+            return all;
+        }
+
+        /// <summary>The enemies a party with that many hired soldiers meets: the wave, and one more of its units, in turn, per soldier.</summary>
+        public UnitData[] EnemiesAgainst(int hired)
+        {
+            UnitData[] pack = Enemies;
+            var all = new UnitData[pack.Length + hired];
+            for (int i = 0; i < all.Length; i++)
+                all[i] = pack[i % pack.Length];
+            return all;
+        }
+
         /// <summary>A side's strength for the flee rule: the sum of its units' power.</summary>
         public static int Power(UnitData[] side)
         {
@@ -30,25 +52,30 @@ namespace Game.Runtime
             return sum;
         }
 
-        /// <summary>Builds the fighters; repeated enemy types get A, B, … so the log can tell them apart.</summary>
-        public Battle ToBattle()
+        /// <summary>Builds the fighters, hired soldiers and the enemies they draw included.</summary>
+        public Battle ToBattle(UnitData[] hired = null)
         {
-            var fighters = new Fighter[Count];
-            UnitData[] enemies = Enemies;
-            for (int i = 0; i < party.Length; i++)
-                fighters[i] = party[i].ToFighter(Side.Party, "");
-            for (int i = 0; i < enemies.Length; i++)
+            hired = hired ?? new UnitData[0];
+            UnitData[] ours = PartyWith(hired), theirs = EnemiesAgainst(hired.Length);
+            var fighters = new Fighter[ours.Length + theirs.Length];
+            for (int i = 0; i < ours.Length; i++)
+                fighters[i] = ours[i].ToFighter(Side.Party, Letter(ours, i));
+            for (int i = 0; i < theirs.Length; i++)
+                fighters[ours.Length + i] = theirs[i].ToFighter(Side.Enemy, Letter(theirs, i));
+            return new Battle(fighters, reward + RewardPerSoldier * hired.Length);
+        }
+
+        /// <summary>" A", " B", … for units of the same type on a side, so the log can tell them apart; empty for the only one.</summary>
+        private static string Letter(UnitData[] side, int i)
+        {
+            int same = 0, before = 0;
+            for (int j = 0; j < side.Length; j++)
             {
-                int same = 0, before = 0;
-                for (int j = 0; j < enemies.Length; j++)
-                {
-                    if (enemies[j] != enemies[i]) continue;
-                    same++;
-                    if (j < i) before++;
-                }
-                fighters[party.Length + i] = enemies[i].ToFighter(Side.Enemy, same > 1 ? " " + (char)('A' + before) : "");
+                if (side[j] != side[i]) continue;
+                same++;
+                if (j < i) before++;
             }
-            return new Battle(fighters, reward);
+            return same > 1 ? " " + (char)('A' + before) : "";
         }
     }
 }

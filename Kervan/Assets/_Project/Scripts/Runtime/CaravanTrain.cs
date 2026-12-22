@@ -51,11 +51,12 @@ namespace Game.Runtime
         private void Start()
         {
             GameState state = GameState.Instance;
-            int count = party.party.Length;
+            UnitData[] units = party.PartyWith(state.Hired);
+            int count = units.Length;
             bool ordered = state.Formation != null && state.Formation.Length == count;
             for (int k = 0; k < count; k++)
             {
-                UnitData unit = party.party[ordered ? state.Formation[k] : k];
+                UnitData unit = units[ordered ? state.Formation[k] : k];
                 Transform body = Instantiate(unit.prefab, transform).transform;
                 body.localScale *= unitScale;
                 Add(unit.displayName, body, 0.9f * unitScale, false);
