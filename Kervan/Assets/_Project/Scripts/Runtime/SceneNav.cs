@@ -21,7 +21,7 @@ namespace Game.Runtime
         private Text boardText;
         private Button takeQuest;
         private readonly UIScreenStack screens = new UIScreenStack();
-        private GameObject menuScreen, controlsScreen, marketScreen, boardScreen, marketButton, endScreen;
+        private GameObject menuScreen, controlsScreen, marketScreen, boardScreen, marketButton, endScreen, shade;
         private Text endText;
 
         // Guild market table: one row per bag slot shown, sorted by a clicked column.
@@ -90,12 +90,17 @@ namespace Game.Runtime
             }
 
             sceneName = SceneManager.GetActiveScene().name;
-            SceneManager.sceneLoaded += (scene, _) =>
-            {
-                caravan = FindAnyObjectByType<CaravanMover>();
-                sceneName = scene.name;
-                navDirty = true;
-            };
+            SceneManager.sceneLoaded += OnSceneLoaded;
+        }
+
+        private void OnDestroy() => SceneManager.sceneLoaded -= OnSceneLoaded;
+
+        private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            screens.Clear();
+            caravan = FindAnyObjectByType<CaravanMover>();
+            sceneName = scene.name;
+            navDirty = true;
         }
 
         private void Update()
@@ -108,6 +113,7 @@ namespace Game.Runtime
                 if (screens.Top == marketScreen) Back();
                 else OpenMarket();
             }
+            shade.SetActive(screens.Count > 0);
 
             GameState state = GameState.Instance;
             if (state.Gold != shownGold || state.CurrentCity != shownCity || state.Cargo != shownCargo)
@@ -147,13 +153,20 @@ namespace Game.Runtime
                 SceneManager.LoadScene(target);
         }
 
-        public void OpenMenu() => screens.Push(menuScreen);
-        public void OpenControls() => screens.Push(controlsScreen);
+        public void OpenMenu() => Open(menuScreen);
+        public void OpenControls() => Open(controlsScreen);
+
+        /// <summary>Opens a screen, unless the run is over: the end screen would hide it.</summary>
+        private void Open(GameObject screen)
+        {
+            if (GameState.Instance.Ended == null)
+                screens.Push(screen);
+        }
 
         public void OpenMarket()
         {
             RefreshMarket();
-            screens.Push(marketScreen);
+            Open(marketScreen);
         }
 
         public void OpenLeaderboard()
@@ -166,7 +179,7 @@ namespace Game.Runtime
             if (n == 0)
                 text += "\n(henüz teslim edilen görev yok)";
             leaderText.text = text;
-            screens.Push(boardScreen);
+            Open(boardScreen);
         }
 
         /// <summary>Market column click: the same column again flips the direction.</summary>
@@ -235,6 +248,13 @@ namespace Game.Runtime
 
             MenuButton(root, new Vector2(1f, 1f), new Vector2(-196f, -16f), new Vector2(180f, 48f), "Menü (Esc)", OpenMenu);
             marketButton = MenuButton(root, new Vector2(1f, 1f), new Vector2(-452f, -16f), new Vector2(240f, 48f), "Lonca Pazarı (Tab)", OpenMarket);
+
+            // Behind the open screen, over everything else: clicks do not reach the game.
+            Image shadeBg = Panel(root, "Shade", Vector2.zero, Vector2.zero, Vector2.zero);
+            shadeBg.rectTransform.anchorMax = Vector2.one;
+            shadeBg.color = new Color(0f, 0f, 0f, 0.4f);
+            shade = shadeBg.gameObject;
+            shade.SetActive(false);
 
             menuScreen = Panel(root, "MenuScreen", new Vector2(0.5f, 0.5f), new Vector2(-200f, 0f), new Vector2(400f, 300f)).gameObject;
             menuScreen.GetComponent<Image>().color = new Color(0.08f, 0.06f, 0.05f, 0.92f);

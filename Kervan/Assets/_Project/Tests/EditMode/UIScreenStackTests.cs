@@ -54,6 +54,21 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void Push_ScreenAlreadyOpen_IsIgnored()
+        {
+            var stack = new UIScreenStack();
+            stack.Push(menu);
+            stack.Push(menu);
+            Assert.AreEqual(1, stack.Count);
+            stack.Push(controls);
+            stack.Push(menu);
+
+            Assert.AreEqual(2, stack.Count);
+            Assert.AreSame(controls, stack.Top);
+            Assert.IsFalse(menu.activeSelf);
+        }
+
+        [Test]
         public void Clear_ClosesEverything()
         {
             var stack = new UIScreenStack();

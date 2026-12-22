@@ -205,6 +205,7 @@ namespace Game.Runtime
 
             while (!caravan.Paused && events.Due(travelled, out RoadEvent e))
             {
+                state.TripMet |= 1 << (int)e;
                 if (e == RoadEvent.Storm)
                     Storm();
                 else if (e == RoadEvent.Cave)
@@ -263,13 +264,8 @@ namespace Game.Runtime
             if (route.Length > 2)
                 events.Schedule(RoadEvent.Storm, total * 0.25f);
             events.Schedule(RoadEvent.Ambush, total * 0.5f);
+            GameState.Instance.TripMet = 0;
             ScheduleLeg();
-            if (cave != null && !GameState.Instance.CaveCleared)
-            {
-                float at = map.DistanceAlong(route, route.Length, map.IndexOf(cave.roadA), map.IndexOf(cave.roadB), cave.along);
-                if (at >= 0f)
-                    events.Schedule(RoadEvent.Cave, at);
-            }
             GameState.Instance.CurrentCity = "Yolda";
             return true;
         }
@@ -321,19 +317,29 @@ namespace Game.Runtime
             Notice("Fırtına!  " + hit + " yolu zorlaştı, rota yeniden hesaplandı.");
         }
 
-        /// <summary>Puts the wayside events on the road the caravan just set out on, by where they wait along it.</summary>
+        /// <summary>
+        /// Puts the wayside events and the cave on the road the caravan just set out on, by where they wait along it.
+        /// Done road by road, so it stays right when a storm changes the route.
+        /// </summary>
         private void ScheduleLeg()
         {
             if (leg < 1)
                 return;
-            int from = route[leg - 1], to = route[leg];
-            float length = Flat(cities[from].transform.position - cities[to].transform.position).magnitude / MapScale;
             foreach (RoadEventData w in wayside)
-            {
-                float t = RoutePlanner.SpotOn(from, to, map.IndexOf(w.roadA), map.IndexOf(w.roadB), w.along);
-                if (t >= 0f)
-                    events.Schedule(w.kind, travelled + t * length);
-            }
+                ScheduleOnLeg(w.kind, w.roadA, w.roadB, w.along);
+            if (cave != null && !GameState.Instance.CaveCleared)
+                ScheduleOnLeg(RoadEvent.Cave, cave.roadA, cave.roadB, cave.along);
+        }
+
+        /// <summary>Schedules an event if it waits on the current road and was not met on this trip yet.</summary>
+        private void ScheduleOnLeg(RoadEvent kind, string roadA, string roadB, float along)
+        {
+            int from = route[leg - 1], to = route[leg];
+            float t = RoutePlanner.SpotOn(from, to, map.IndexOf(roadA), map.IndexOf(roadB), along);
+            if (t < 0f || (GameState.Instance.TripMet & (1 << (int)kind)) != 0)
+                return;
+            float length = Flat(cities[from].transform.position - cities[to].transform.position).magnitude / MapScale;
+            events.Schedule(kind, travelled + t * length);
         }
 
         private void Wayside(RoadEvent kind)

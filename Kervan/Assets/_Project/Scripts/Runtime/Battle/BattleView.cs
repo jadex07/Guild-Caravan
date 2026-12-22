@@ -46,6 +46,7 @@ namespace Game.Runtime
         private Vector3[] spots, goals;
         private const float SlideSpeed = 3f;
         private Camera cam;
+        private SceneNav nav;
         private bool dirty = true;
 
         // Floating "-6" numbers: reused through the pool instead of created and destroyed per hit.
@@ -84,6 +85,7 @@ namespace Game.Runtime
                 if (Battle.Fighters[i].Side == Side.Party)
                     Battle.Fighters[i].Hp = Mathf.Max(1, carried[i]);
             cam = Camera.main;
+            nav = GameState.Instance.GetComponent<SceneNav>();
             font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             shownHp = new int[fighters.Length];
             barHeights = new float[fighters.Length];
@@ -193,6 +195,8 @@ namespace Game.Runtime
                 dirty = false;
                 RefreshHud();
             }
+            if (nav.Screens.Count > 0)
+                return; // a menu screen is open: keys and clicks are not for the battle
             if (Battle.Arranging)
             {
                 Keyboard keys = Keyboard.current;
@@ -368,10 +372,10 @@ namespace Game.Runtime
             return true;
         }
 
-        /// <summary>Uses the Time Rune and snaps every fighter back to the restored state.</summary>
+        /// <summary>Uses the Time Rune and snaps every fighter back to the restored state. A won battle stands.</summary>
         public bool Undo()
         {
-            if (Busy || !Battle.Undo())
+            if (Busy || Battle.Outcome == Outcome.Won || !Battle.Undo())
                 return false;
             for (int i = 0; i < fighters.Length; i++)
             {
@@ -636,7 +640,7 @@ namespace Game.Runtime
             resultPanel = panel.gameObject;
             resultText = SceneNav.Label(panel.transform, font, 40, TextAnchor.UpperCenter);
             ((RectTransform)resultText.transform).offsetMax = new Vector2(0f, -30f);
-            result = MakeButton(panel.transform, new Vector2(-150f, 24f), new Vector2(300f, 64f), () => { if (MoreRooms) NextRoom(); else Finish(); }, out _);
+            result = MakeButton(panel.transform, new Vector2(-150f, 24f), new Vector2(300f, 64f), () => { if (Battle.Outcome == Outcome.Won && MoreRooms) NextRoom(); else Finish(); }, out _);
             leave = MakeButton(panel.transform, new Vector2(-310f, 24f), new Vector2(300f, 64f), Finish, out Text leaveText);
             leaveText.text = "Çık";
             leave.gameObject.SetActive(false);

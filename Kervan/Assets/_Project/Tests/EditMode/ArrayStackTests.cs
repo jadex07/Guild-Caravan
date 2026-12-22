@@ -79,6 +79,19 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void Contains_FindsOnlyWhatIsStillOnTheStack()
+        {
+            var stack = new ArrayStack<string>();
+            stack.Push("a");
+            stack.Push("b");
+            stack.Pop();
+
+            Assert.IsTrue(stack.Contains("a"));
+            Assert.IsFalse(stack.Contains("b"));
+            Assert.IsFalse(stack.Contains(null));
+        }
+
+        [Test]
         public void Clear_ResetsCountAndAllowsReuse()
         {
             var stack = new ArrayStack<int>(4);

@@ -1,0 +1,248 @@
+using System.Collections;
+using System.Collections.Generic;
+using Game.Runtime;
+using Game.Simulation;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+using static Game.Tests.PlayMode.SceneFlowPlayTests;
+
+namespace Game.Tests.PlayMode
+{
+    /// <summary>Bugs found in the December playtest review. Every test starts and leaves a new run at the inn, without delivering quests.</summary>
+    public sealed class PlaytestRegressionTests
+    {
+        private static GameState State => GameState.Instance;
+
+        [UnitySetUp]
+        public IEnumerator StartRun()
+        {
+            SceneManager.LoadScene(SceneNames.Boot);
+            yield return WaitForScene(SceneNames.Inn);
+            yield return NewRun();
+        }
+
+        [UnityTearDown]
+        public IEnumerator NewRun()
+        {
+            Time.timeScale = 1f;
+            Nav.Screens.Clear();
+            State.NewRun();
+            yield return null;
+            yield return WaitForScene(SceneNames.Inn);
+        }
+
+        private static IEnumerator Load(string scene)
+        {
+            SceneManager.LoadScene(scene);
+            yield return null;
+            yield return WaitForScene(scene);
+        }
+
+        // ---- Battle ----
+
+        [UnityTest]
+        public IEnumerator CaveRoomOneLost_ResultButtonEndsTheRun()
+        {
+            yield return Load(SceneNames.WorldMap);
+            State.Cave = Object.FindAnyObjectByType<WorldMapInput>().cave;
+            State.CaveRoom = 0;
+            yield return Load(SceneNames.Battle);
+            Time.timeScale = 4f;
+            var view = Object.FindAnyObjectByType<BattleView>();
+            Assert.IsTrue(view.MoreRooms, "lost before the last room");
+            foreach (Fighter f in view.Battle.Fighters)
+                if (f.Leader)
+                    f.Hp = 1; // the first blow takes him down
+            yield return AutoPlay(view);
+            Assert.AreEqual(Outcome.Lost, view.Battle.Outcome);
+
+            GameObject.Find("Result").GetComponentInChildren<Button>().onClick.Invoke();
+            yield return null;
+            Assert.AreEqual("Kervan Düştü", State.Ended, "Bitir must lead out of a lost cave room");
+        }
+
+        [UnityTest]
+        public IEnumerator WonBattle_CannotBeRewound()
+        {
+            yield return Load(SceneNames.Battle);
+            Time.timeScale = 4f;
+            var view = Object.FindAnyObjectByType<BattleView>();
+            foreach (Fighter f in view.Battle.Fighters)
+                if (f.Side == Side.Enemy)
+                    f.Hp = 1;
+            yield return AutoPlay(view);
+            Assert.AreEqual(Outcome.Won, view.Battle.Outcome);
+            int runes = view.Battle.Runes;
+            Assert.IsTrue(view.Battle.CanUndo, "charges and moves are left, so only the win can stop it");
+
+            Assert.IsFalse(view.Undo(), "the win stands");
+            Assert.AreEqual(runes, view.Battle.Runes);
+            Assert.AreEqual(Outcome.Won, view.Battle.Outcome);
+        }
+
+        // ---- Menu ----
+
+        private static List<RaycastResult> HitsAt(Vector2 point)
+        {
+            var hits = new List<RaycastResult>();
+            EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = point }, hits);
+            return hits;
+        }
+
+        /// <summary>The button a click at <paramref name="point"/> would press, or null.</summary>
+        private static Button ButtonAt(Vector2 point)
+        {
+            List<RaycastResult> hits = HitsAt(point);
+            return hits.Count > 0 ? hits[0].gameObject.GetComponentInParent<Button>() : null;
+        }
+
+        [UnityTest]
+        public IEnumerator OpenMenu_KeepsClicksFromTheGameBehindIt()
+        {
+            yield return null;
+            var nav = (RectTransform)GameObject.Find("NavButton").transform;
+            Vector2 onButton = nav.TransformPoint(nav.rect.center);
+            var onScene = new Vector2(Screen.width * 0.1f, Screen.height * 0.4f);
+            Assert.AreSame(nav.gameObject, ButtonAt(onButton).gameObject, "clickable while no menu is open");
+            Assert.AreEqual(0, HitsAt(onScene).Count, "clicks reach the scene while no menu is open");
+
+            Nav.OpenMenu();
+            yield return null;
+            yield return null;
+            Assert.IsNull(ButtonAt(onButton), "the button behind the menu");
+            Assert.Greater(HitsAt(onScene).Count, 0, "the scene behind the menu");
+
+            Nav.Back();
+            yield return null;
+            yield return null;
+            Assert.AreSame(nav.gameObject, ButtonAt(onButton).gameObject, "clickable again once the menu is closed");
+        }
+
+        /// <summary>Presses and releases a key, as the player would.</summary>
+        private static IEnumerator Tap(Key key)
+        {
+            Keyboard keyboard = Keyboard.current ?? InputSystem.AddDevice<Keyboard>();
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(key));
+            yield return null;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator OpenMenu_KeepsKeysFromTheBattle()
+        {
+            // The test runner's Game view has no focus, and keys are dropped without it.
+            InputSettings settings = InputSystem.settings;
+            InputSettings.BackgroundBehavior background = settings.backgroundBehavior;
+            InputSettings.EditorInputBehaviorInPlayMode editor = settings.editorInputBehaviorInPlayMode;
+            settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            try
+            {
+                yield return Load(SceneNames.Battle);
+                Time.timeScale = 4f;
+                var view = Object.FindAnyObjectByType<BattleView>();
+                view.BeginBattle();
+                yield return WaitIdle(view);
+                Assert.IsTrue(view.Act(Move.Attack, view.Battle.TargetOf(view.Battle.CurrentIndex)));
+                yield return WaitIdle(view);
+
+                Nav.OpenMenu();
+                yield return Tap(Key.Z);
+                Assert.AreEqual(Battle.StartRunes, view.Battle.Runes, "Z behind the menu must not use the Time Rune");
+
+                Nav.Back();
+                yield return Tap(Key.Z);
+                Assert.AreEqual(Battle.StartRunes - 1, view.Battle.Runes, "Z works again once the menu is closed");
+            }
+            finally
+            {
+                settings.backgroundBehavior = background;
+                settings.editorInputBehaviorInPlayMode = editor;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator OpenScreens_CloseWhenTheSceneChanges()
+        {
+            Nav.OpenMarket();
+            yield return Press();
+            yield return WaitForScene(SceneNames.WorldMap);
+            Assert.AreEqual(0, Nav.Screens.Count, "the market does not follow the caravan onto the map");
+        }
+
+        [UnityTest]
+        public IEnumerator EndScreen_NoMenuOpensBehindIt()
+        {
+            State.Cargo = 0;
+            Assert.IsTrue(State.CheckLost());
+            Nav.OpenMenu();
+            Nav.OpenMarket();
+            yield return null;
+            Assert.AreEqual(0, Nav.Screens.Count);
+        }
+
+        // ---- Storm reroutes ----
+
+        /// <summary>Drives one whole trip, refusing everything on the way, and counts what the caravan met by <see cref="RoadEvent"/>.</summary>
+        private static IEnumerator Drive(string from, string to, int[] met)
+        {
+            State.CurrentCity = from;
+            yield return Load(SceneNames.WorldMap);
+            var input = Object.FindAnyObjectByType<WorldMapInput>();
+            input.caravan.speed = 60f; // slow enough that no frame jumps over a stretch of road
+            Assert.IsTrue(input.TravelTo(WorldMapInput.FindCity(to)));
+            bool storm = false;
+            float end = Time.realtimeSinceStartup + 40f;
+            while (State.CurrentCity != to && Time.realtimeSinceStartup < end)
+            {
+                storm |= State.StormRoad >= 0;
+                if (input.WaysideShown)
+                {
+                    met[(int)input.Asked]++;
+                    input.Answer(false);
+                }
+                else if (input.CaveShown)
+                {
+                    met[(int)RoadEvent.Cave]++;
+                    input.SkipCave();
+                }
+                else if (input.AmbushShown)
+                    input.Flee();
+                yield return null;
+            }
+            Assert.AreEqual(to, State.CurrentCity);
+            Assert.IsTrue(storm, "the trip was meant to be rerouted by a storm");
+        }
+
+        [UnityTest]
+        public IEnumerator StormTurnsTheCaravanBack_TravellerIsMetOnce()
+        {
+            var met = new int[6];
+            yield return Drive(SceneNames.HomeCity, "Tuzla", met); // Han → Demirgecit → Han → Yesilvadi → Tuzla
+            Assert.AreEqual(1, met[(int)RoadEvent.Wounded]);
+        }
+
+        [UnityTest]
+        public IEnumerator StormOntoTheCaveRoad_CaveIsMet()
+        {
+            var met = new int[6];
+            yield return Drive("Tuzla", "Kumkale", met); // Tuzla → Yesilvadi → Han → Kumkale
+            Assert.AreEqual(1, met[(int)RoadEvent.Cave]);
+        }
+
+        [UnityTest]
+        public IEnumerator StormOffTheCaveRoad_CaveIsNotMetElsewhere()
+        {
+            var met = new int[6];
+            yield return Drive("Demirgecit", "Yesilvadi", met); // Demirgecit → Han → Kumkale → Yesilvadi
+            Assert.AreEqual(0, met[(int)RoadEvent.Cave]);
+        }
+    }
+}

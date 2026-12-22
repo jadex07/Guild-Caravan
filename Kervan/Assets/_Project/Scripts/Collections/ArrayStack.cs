@@ -76,6 +76,9 @@ namespace Game.Collections
             return true;
         }
 
+        /// <summary>O(n).</summary>
+        public bool Contains(T item) => Array.IndexOf(items, item, 0, count) >= 0;
+
         public void Clear()
         {
             if (count == 0)

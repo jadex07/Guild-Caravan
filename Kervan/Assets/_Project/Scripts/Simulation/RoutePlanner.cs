@@ -57,23 +57,6 @@ namespace Game.Simulation
         }
 
         /// <summary>
-        /// How far along the first <paramref name="n"/> cities of <paramref name="path"/> the spot <paramref name="t"/> of the
-        /// way from <paramref name="a"/> to <paramref name="b"/> lies; -1 when the path does not use that road. O(n).
-        /// </summary>
-        public float DistanceAlong(int[] path, int n, int a, int b, float t)
-        {
-            float done = 0f;
-            for (int i = 0; i + 1 < n; i++)
-            {
-                float len = Cost(RoadBetween(path[i], path[i + 1]));
-                if (path[i] == a && path[i + 1] == b) return done + t * len;
-                if (path[i] == b && path[i + 1] == a) return done + (1f - t) * len;
-                done += len;
-            }
-            return -1f;
-        }
-
-        /// <summary>
         /// Where on the drive from city <paramref name="from"/> to <paramref name="to"/> (0–1) the spot <paramref name="t"/> of
         /// the way from <paramref name="a"/> to <paramref name="b"/> lies; -1 when that is another road. O(1).
         /// </summary>

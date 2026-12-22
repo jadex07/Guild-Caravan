@@ -11,9 +11,9 @@ namespace Game.Tests.PlayMode
     /// <summary>Walks the game loop: Boot → Inn (take a quest) → map → ambush (flee or fight) → city → back to the map.</summary>
     public sealed class SceneFlowPlayTests
     {
-        private static SceneNav Nav => Object.FindAnyObjectByType<SceneNav>();
+        internal static SceneNav Nav => Object.FindAnyObjectByType<SceneNav>();
 
-        private static IEnumerator WaitForScene(string name)
+        internal static IEnumerator WaitForScene(string name)
         {
             float end = Time.realtimeSinceStartup + 20f;
             while (SceneManager.GetActiveScene().name != name && Time.realtimeSinceStartup < end)
@@ -58,7 +58,7 @@ namespace Game.Tests.PlayMode
                 c.renderMode = RenderMode.ScreenSpaceOverlay;
         }
 
-        /// <summary>Waits until <paramref name="done"/>, saying no to any wayside event on the way (bridge keeper, wounded traveller, trader).</summary>
+        /// <summary>Waits until <paramref name="done"/>, saying no to any wayside event on the way (bridge keeper, wounded traveller, trader) and driving past the cave.</summary>
         private static IEnumerator Until(System.Func<bool> done, float seconds = 10f)
         {
             float end = Time.realtimeSinceStartup + seconds;
@@ -67,11 +67,13 @@ namespace Game.Tests.PlayMode
                 var input = Object.FindAnyObjectByType<WorldMapInput>();
                 if (input != null && input.WaysideShown)
                     input.Answer(false);
+                else if (input != null && input.CaveShown)
+                    input.SkipCave();
                 yield return null;
             }
         }
 
-        private static IEnumerator Press()
+        internal static IEnumerator Press()
         {
             yield return null; // HUD Update picks the action for this scene
             Nav.Go();
@@ -177,7 +179,7 @@ namespace Game.Tests.PlayMode
             Assert.Less(Vector2.Distance(new Vector2(caravan.transform.position.x, caravan.transform.position.z), new Vector2(c.x, c.z)), 0.01f);
         }
 
-        private static IEnumerator WaitIdle(BattleView view)
+        internal static IEnumerator WaitIdle(BattleView view)
         {
             float end = Time.realtimeSinceStartup + 20f;
             while (view.Busy && Time.realtimeSinceStartup < end)
@@ -314,7 +316,7 @@ namespace Game.Tests.PlayMode
         }
 
         /// <summary>Plays the battle to the end with the simple rule: spell when it can, else hit, else guard.</summary>
-        private static IEnumerator AutoPlay(BattleView view)
+        internal static IEnumerator AutoPlay(BattleView view)
         {
             view.BeginBattle();
             yield return WaitIdle(view);
