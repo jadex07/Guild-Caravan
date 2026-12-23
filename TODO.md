@@ -64,6 +64,7 @@ Update'te çöp yok, veri ScriptableObject'te, testsiz merge yok, her koleksiyon
   - [x] Şehirden asker alma (`RecruitData`, "Asker Al"): en fazla 3 asker; her askerle düşmanlar bir kişi, ödül 10 altın artar. Savaşta sıra işareti (halka + ok)
 - [x] **Arayüz yenileme:** tek tema (`UITheme`), ortak parçalar (`UIKit`), parşömen/ahşap görünüm, simgeler; şehir adları ekranda Türkçe (Yeşilvadi, Demirgeçit)
 - [x] **Görev seçme:** handa göreve tıkla, altın çerçeve seçileni gösterir; `InnQueue.Take(i)` kuyruğu bir tur döndürür, kalanların sırası bozulmaz
+- [x] **Asker düzeni:** parti yalnız liderle başlar, en fazla 5 asker; hanın da askerleri var; "Kov" (iade yok); ücret `UnitData.wage`, varışta `GameState.PayWages`; ödenemeyen asker `CaravanTrain` listesinden çıkar (`Remove`)
 - [ ] **Ek (README dışı, sonra):** `CityData` (seed) + `CityBuilder`, kaydet/yükle, ana menü, build
 
 ## Bilinen küçük işler

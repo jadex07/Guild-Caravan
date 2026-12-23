@@ -13,6 +13,12 @@ MonoBehaviour:
   m_Name: Recruits
   m_EditorClassIdentifier: Game.Runtime::Game.Runtime.RecruitData
   offers:
+  - city: Han
+    unit: {fileID: 11400000, guid: c09e122a204be314eb47d94616e772b5, type: 2}
+    price: 45
+  - city: Han
+    unit: {fileID: 11400000, guid: c5a3d51fbe385684ea280def023b212c, type: 2}
+    price: 55
   - city: Kumkale
     unit: {fileID: 11400000, guid: c09e122a204be314eb47d94616e772b5, type: 2}
     price: 45

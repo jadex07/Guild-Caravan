@@ -7,6 +7,7 @@ namespace Game.Runtime
     [CreateAssetMenu(menuName = "Kervan/Encounter", fileName = "Encounter")]
     public sealed class EncounterData : ScriptableObject
     {
+        /// <summary>Who always fights: the Leader Knight. Hired soldiers join behind him.</summary>
         public UnitData[] party;
         public EnemyWaveData wave;
         public int reward = 30;
@@ -21,8 +22,8 @@ namespace Game.Runtime
 
         public int Count => party.Length + Enemies.Length;
 
-        /// <summary>Extra gold a win pays for every hired soldier, as the enemies grow with them.</summary>
-        public const int RewardPerSoldier = 10;
+        /// <summary>Extra gold a win pays for every enemy beyond the wave.</summary>
+        public const int RewardPerExtraEnemy = 10;
 
         /// <summary>The party with its hired soldiers at the back.</summary>
         public UnitData[] PartyWith(UnitData[] hired)
@@ -33,11 +34,14 @@ namespace Game.Runtime
             return all;
         }
 
-        /// <summary>The enemies a party with that many hired soldiers meets: the wave, and one more of its units, in turn, per soldier.</summary>
+        /// <summary>
+        /// The enemies a party with that many hired soldiers meets: the whole wave, however small the party; a party
+        /// larger than the wave meets as many as it is itself, the wave's units over again in turn.
+        /// </summary>
         public UnitData[] EnemiesAgainst(int hired)
         {
             UnitData[] pack = Enemies;
-            var all = new UnitData[pack.Length + hired];
+            var all = new UnitData[Mathf.Max(pack.Length, party.Length + hired)];
             for (int i = 0; i < all.Length; i++)
                 all[i] = pack[i % pack.Length];
             return all;
@@ -62,7 +66,7 @@ namespace Game.Runtime
                 fighters[i] = ours[i].ToFighter(Side.Party, Letter(ours, i));
             for (int i = 0; i < theirs.Length; i++)
                 fighters[ours.Length + i] = theirs[i].ToFighter(Side.Enemy, Letter(theirs, i));
-            return new Battle(fighters, reward + RewardPerSoldier * hired.Length);
+            return new Battle(fighters, reward + RewardPerExtraEnemy * (theirs.Length - Enemies.Length));
         }
 
         /// <summary>" A", " B", … for units of the same type on a side, so the log can tell them apart; empty for the only one.</summary>

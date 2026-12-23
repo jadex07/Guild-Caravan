@@ -94,7 +94,7 @@ namespace Game.Editor
         private const string Data = "Assets/_Project/Data/";
 
         /// <summary>Creates or updates a unit asset; data lives in assets, not code.</summary>
-        private static UnitData UnitAsset(string file, string display, string prefab, int hp, int power, int speed, Reach reach, Move special = Move.Attack)
+        private static UnitData UnitAsset(string file, string display, string prefab, int hp, int power, int speed, Reach reach, Move special = Move.Attack, int wage = 0)
         {
             AssetUtil.EnsureFolder(Data + "Units");
             string path = Data + "Units/" + file + ".asset";
@@ -111,6 +111,7 @@ namespace Game.Editor
             u.speed = speed;
             u.special = special;
             u.reach = reach;
+            u.wage = wage;
             EditorUtility.SetDirty(u);
             return u;
         }
@@ -138,8 +139,6 @@ namespace Game.Editor
         {
             UnitData guard = UnitAsset("Guard", "Lider Şövalye", "Guard", 40, 6, 3, Reach.Melee, Move.Defend);
             guard.leader = true;
-            UnitData archer = UnitAsset("Archer", "Okçu", "Archer", 26, 9, 5, Reach.Ranged);
-            UnitData mage = UnitAsset("Mage", "Büyücü", "Mage", 22, 7, 4, Reach.Ranged, Move.Spell);
             UnitData goblin = UnitAsset("Goblin", "Goblin", "Goblin", 18, 4, 6, Reach.Melee);
             UnitData imp = UnitAsset("Imp", "İmp", "Imp", 26, 6, 2, Reach.Ranged);
 
@@ -151,7 +150,7 @@ namespace Game.Editor
                 e = ScriptableObject.CreateInstance<EncounterData>();
                 AssetDatabase.CreateAsset(e, path);
             }
-            e.party = new[] { guard, archer, mage };
+            e.party = new[] { guard };
             e.wave = Wave("GoblinRaid", goblin, goblin, imp);
             e.reward = 30;
             e.loot = new[]
@@ -196,14 +195,14 @@ namespace Game.Editor
             return cave;
         }
 
-        /// <summary>The soldiers for hire: two kinds per city. Needs the units <see cref="TestAmbush"/> makes.</summary>
+        /// <summary>The soldiers for hire: two kinds at the inn and in every city.</summary>
         [MenuItem("Kervan/Askerleri Olustur")]
         public static void Recruits()
         {
-            EncounterData ambush = TestAmbush();
-            UnitData archer = ambush.party[1], mage = ambush.party[2];
-            UnitData guard = UnitAsset("HiredGuard", "Muhafız", "Guard", 34, 6, 3, Reach.Melee, Move.Defend);
-            UnitData mercenary = UnitAsset("Mercenary", "Paralı Asker", "Bandit", 28, 9, 4, Reach.Melee);
+            UnitData archer = UnitAsset("Archer", "Okçu", "Archer", 26, 9, 5, Reach.Ranged, wage: 8);
+            UnitData mage = UnitAsset("Mage", "Büyücü", "Mage", 22, 7, 4, Reach.Ranged, Move.Spell, wage: 9);
+            UnitData guard = UnitAsset("HiredGuard", "Muhafız", "Guard", 34, 6, 3, Reach.Melee, Move.Defend, wage: 5);
+            UnitData mercenary = UnitAsset("Mercenary", "Paralı Asker", "Bandit", 28, 9, 4, Reach.Melee, wage: 6);
 
             AssetUtil.EnsureFolder("Assets/_Project/Resources");
             const string path = "Assets/_Project/Resources/Recruits.asset";
@@ -215,6 +214,7 @@ namespace Game.Editor
             }
             r.offers = new[]
             {
+                Offer(SceneNames.HomeCity, guard, 45), Offer(SceneNames.HomeCity, mercenary, 55),
                 Offer("Kumkale", guard, 45), Offer("Kumkale", archer, 70),
                 Offer("Demirgecit", mercenary, 55), Offer("Demirgecit", guard, 45),
                 Offer("Yesilvadi", archer, 70), Offer("Yesilvadi", mage, 80),

@@ -243,10 +243,17 @@ namespace Game.Runtime
             int reward = state.Arrive(arrived.cityName);
             if (state.Ended != null)
                 return;
-            if (reward > 0)
-                Notice("Görev teslim edildi:  +" + reward + " altın" + (fare > 0 ? ",  yaralı yolcu:  +" + fare : ""));
-            else if (fare > 0)
-                Notice("Yaralı yolcu şifacıya ulaştı:  +" + fare + " altın");
+            foreach (UnitData gone in state.Deserted)
+                if (train != null)
+                    train.Leave(gone);
+            string note = reward > 0 ? "Görev teslim edildi:  +" + reward + " altın" + (fare > 0 ? ",  yaralı yolcu:  +" + fare : "")
+                : fare > 0 ? "Yaralı yolcu şifacıya ulaştı:  +" + fare + " altın" : "";
+            if (state.WagesPaid > 0)
+                note += (note.Length > 0 ? "\n" : "") + "Asker ücreti:  -" + state.WagesPaid + " altın";
+            if (state.Deserted.Length > 0)
+                note += (note.Length > 0 ? "\n" : "") + "Ücretini ödeyemediğin " + state.Deserted.Length + " asker ayrıldı";
+            if (note.Length > 0)
+                Notice(note);
         }
 
         /// <summary>Sends the caravan to <paramref name="city"/> along the shortest route; the arrival updates <see cref="GameState.CurrentCity"/>.</summary>
@@ -580,14 +587,15 @@ namespace Game.Runtime
             promptTitle.gameObject.SetActive(ask);
             choices.SetActive(ask);
             var rt = (RectTransform)prompt.transform;
-            rt.sizeDelta = new Vector2(PromptWidth, ask ? 268f : 88f);
+            float note = Mathf.Max(88f, 36f + 28f * text.Split('\n').Length);
+            rt.sizeDelta = new Vector2(PromptWidth, ask ? 268f : note);
             rt.anchoredPosition = new Vector2(-PromptWidth / 2f, ask ? -40f : 250f);
             float s = ask ? 84f : 44f;
             promptIcon.rectTransform.sizeDelta = new Vector2(s, s);
             promptIcon.rectTransform.anchoredPosition = new Vector2(ask ? 40f : 28f, ask ? -46f : -22f);
             var trt = (RectTransform)promptText.transform;
             trt.anchoredPosition = new Vector2(ask ? 150f : 88f, ask ? -82f : 0f);
-            trt.sizeDelta = new Vector2(PromptWidth - (ask ? 190f : 116f), ask ? 70f : 88f);
+            trt.sizeDelta = new Vector2(PromptWidth - (ask ? 190f : 116f), ask ? 70f : note);
             promptText.alignment = ask ? TextAnchor.UpperLeft : TextAnchor.MiddleLeft;
             prompt.SetActive(true);
             noticeUntil = ask ? 0f : noticeUntil;
