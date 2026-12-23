@@ -55,16 +55,19 @@ Update'te çöp yok, veri ScriptableObject'te, testsiz merge yok, her koleksiyon
 - [x] **Sprint 6 – Vertical Slice:**
   - [x] `RingBufferDeque` + `TimeRune` (son 10 hamle, zero-GC, 3 hak, yenilgiyi de geri sarar)
   - [x] `MinHeap<TItem, TPriority>` (eşit öncelikte ilk gelen önce) + testler + Big-O
-  - [x] `EventScheduler` (MinHeap, mesafeye göre): yolun 1/4'ünde fırtına (çok yollu rotada), yarısında pusu
+  - [x] `EventScheduler` (MinHeap, mesafeye göre): fırtına (çok yollu rotada) ve pusu
   - [x] VIP Kraliyet Elçisi: `InnQueue` içinde MinHeap ile sıranın önüne geçer (görev tablosunda [VIP])
   - [x] `RoadMap`: 6 yol (`RoadData` asset), BFS en az yol, Dijkstra (MinHeap) en kısa yol; haritada toprak yollar ve sarı rota çizgisi
-  - [x] Fırtına önümüzdeki yolu 4 kat zorlaştırır, Dijkstra rotayı yeniden hesaplar; savaştan sonra rota kaldığı yerden sürer
+  - [x] Fırtına önümüzdeki yolu vurur, Dijkstra dolaşma yolunu hesaplar; savaştan sonra rota kaldığı yerden sürer
   - [x] Oynanabilir demo: han → görev → rota → fırtına/pusu → savaş/kaç → teslim → pazar → liderlik
   - [x] Kazanma/kaybetme (`Verdict`): Lider Şövalye düşerse, 3 vagon da pusularda giderse ya da VIP elçinin Kanlı Ay süresi (120 birim) dolarsa kaybedilir; elçiyi Tuzla'ya en az 1 vagonla götürmek kazandırır. Sonuç ekranı + Yeniden Başla (liderlik tablosu kalır)
   - [x] Şehirden asker alma (`RecruitData`, "Asker Al"): en fazla 3 asker; her askerle düşmanlar bir kişi, ödül 10 altın artar. Savaşta sıra işareti (halka + ok)
 - [x] **Arayüz yenileme:** tek tema (`UITheme`), ortak parçalar (`UIKit`), parşömen/ahşap görünüm, simgeler; şehir adları ekranda Türkçe (Yeşilvadi, Demirgeçit)
 - [x] **Görev seçme:** handa göreve tıkla, altın çerçeve seçileni gösterir; `InnQueue.Take(i)` kuyruğu bir tur döndürür, kalanların sırası bozulmaz
 - [x] **Asker düzeni:** parti yalnız liderle başlar, en fazla 5 asker; hanın da askerleri var; "Kov" (iade yok); ücret `UnitData.wage`, varışta `GameState.PayWages`; ödenemeyen asker `CaravanTrain` listesinden çıkar (`Remove`)
+- [x] **Fırtına sorusu:** "Devam et" (yol yarı hız, Kanlı Ay'dan iki kat düşer, %50 bir vagon) ya da "Dolaş" (`RoutePlanner.FromTheRoad`: iki uçtan Dijkstra, kısaysa olduğu yerden geri döner)
+- [x] **Rastgele yol olayları:** ihtimaller `Resources/RoadOdds.asset` (`RoadOddsData`); pusu %70, fırtına %50; yaralı yolcu ve tüccar her yolculuktan sonra başka yola geçer, figürleri de taşınır. Testler `FixedOdds()` ile sabitler
+- [x] Asker ekranında menzilli askerlerin hangi şehirde satıldığı yazar
 - [ ] **Ek (README dışı, sonra):** `CityData` (seed) + `CityBuilder`, kaydet/yükle, ana menü, build
 
 ## Bilinen küçük işler

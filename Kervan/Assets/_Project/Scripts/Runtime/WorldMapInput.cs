@@ -9,11 +9,12 @@ namespace Game.Runtime
 {
     /// <summary>
     /// Map clicks send the caravan to a city along the shortest road route (Dijkstra; BFS gives the fewest roads for
-    /// the route note). Road events wait on an <see cref="EventScheduler"/> by distance: a storm a quarter of the way
-    /// (multi-road trips) makes the road ahead four times harder and the route is worked out again; halfway, goblins
-    /// ambush the caravan: flee and lose part of the gold, or fight (the trip goes on after a won battle). Wayside
-    /// events (bridge keeper, wounded traveller, trader) wait at fixed spots and are put on the scheduler as each road
-    /// starts. Arriving hands over the carried quest.
+    /// the route note). Road events wait on an <see cref="EventScheduler"/> by distance; <see cref="RoadOddsData"/> says
+    /// how likely they are. A storm (multi-road trips) strikes the road after the next city: drive through it slowly and
+    /// maybe lose a wagon, or go round by the shortest other way, turning back on the spot if that is shorter. Goblins
+    /// ambush the caravan: flee and lose part of the gold, or fight (the trip goes on after a won battle). The bridge
+    /// keeper stands at his bridge; the wounded traveller and the trader wait on another road after every trip. They are
+    /// put on the scheduler as each road starts. Arriving hands over the carried quest.
     /// </summary>
     public sealed class WorldMapInput : MonoBehaviour
     {
@@ -41,12 +42,15 @@ namespace Game.Runtime
         /// <summary>Draws the planned route. Set by the scene builder.</summary>
         public LineRenderer routeLine;
 
-        private const float StormFactor = 4f;
-
         private RoutePlanner map;
         private City[] cities;              // by map index
         private int[] route = new int[0];   // cities still ahead, route[leg] is the one being driven to
         private int leg;
+        private int behind;                 // the city the caravan last left
+        private int[] detour;               // the way round the storm being asked about
+        private int detourStops;
+        private float detourCost;
+        private bool detourBack;
         private City destination;
         private float travelled;
         private Vector3 lastPos;
@@ -61,9 +65,13 @@ namespace Game.Runtime
         private string routeNote;
         private int shownLeft = int.MinValue;
         private RectTransform[] cityNames = new RectTransform[0];
+        private Transform[] figures = new Transform[0]; // who and what stands at the wayside events
+        private int[] figureOf = new int[0];            // which of the wayside events each belongs to
+        private RoadSpot[] shown = new RoadSpot[0];     // where they stand now, by wayside event
 
         private bool Asking => choices != null && choices.activeSelf && prompt.activeSelf;
         public bool AmbushShown => Asking && asking == RoadEvent.Ambush;
+        public bool StormShown => Asking && asking == RoadEvent.Storm;
         public bool CaveShown => Asking && asking == RoadEvent.Cave;
         /// <summary>The bridge keeper, wounded traveller or trader is waiting for an answer.</summary>
         public bool WaysideShown => Asking && waysideNow != null;
@@ -100,14 +108,18 @@ namespace Game.Runtime
                         map.AddRoad(a, b, Flat(cities[a].transform.position - cities[b].transform.position).magnitude / MapScale);
                 }
             int storm = GameState.Instance.StormRoad;
-            if (storm >= 0 && storm < map.RoadCount)
-                map.SetWeather(storm, StormFactor);
+            if (storm >= 0 && storm < map.RoadCount && !GameState.Instance.StormBraved)
+                map.SetWeather(storm, float.PositiveInfinity);
+            FindFigures();
         }
 
         private void Start()
         {
             MakePrompt();
             GameState state = GameState.Instance;
+            if (state.Spots == null)
+                DealSpots();
+            PlaceFigures();
             if (state.TripTo != null)
             {
                 // Back from an ambush fight: carry on from where it struck, towards the city it was driving to.
@@ -118,6 +130,7 @@ namespace Game.Runtime
                 state.TripTo = null;
                 if (dest != null && next != null)
                 {
+                    behind = map.IndexOf(state.TripLast);
                     Plan(map.IndexOf(next.cityName), dest, state.TripTravelled);
                     for (int i = 0; i < state.TripEvents.Length; i++)
                         events.Schedule(state.TripEvents[i], state.TripEventAt[i]);
@@ -195,8 +208,10 @@ namespace Game.Runtime
             float step = Flat(pos - lastPos).magnitude / MapScale;
             travelled += step;
             lastPos = pos;
+            bool storm = state.StormRoad >= 0 && map.RoadBetween(behind, route[leg]) == state.StormRoad;
+            caravan.pace = storm ? state.Odds.stormSpeed : 1f;
             if (state.Inn.Active != null)
-                state.QuestTravelled += step;
+                state.QuestTravelled += storm ? step * state.Odds.stormDelay : step;
             ShowDeadline(state);
             if (state.CheckLost())
             {
@@ -209,6 +224,11 @@ namespace Game.Runtime
                 state.TripMet |= 1 << (int)e;
                 if (e == RoadEvent.Storm)
                     Storm();
+                else if (e == RoadEvent.Wreck)
+                {
+                    if (Wreck())
+                        return;
+                }
                 else if (e == RoadEvent.Cave)
                     CaveEntrance();
                 else if (e == RoadEvent.Ambush)
@@ -225,7 +245,7 @@ namespace Game.Runtime
                 return;
             if (leg < route.Length - 1)
             {
-                leg++;
+                behind = route[leg++];
                 caravan.Go(cities[route[leg]].transform.position);
                 ScheduleLeg();
                 DrawRoute();
@@ -237,12 +257,16 @@ namespace Game.Runtime
             routePanel.SetActive(false);
             map.ClearWeather();
             state.StormRoad = -1;
+            state.StormBraved = false;
+            caravan.pace = 1f;
             int fare = state.PassengerGold;
             state.Gold += fare;
             state.PassengerGold = 0;
             int reward = state.Arrive(arrived.cityName);
             if (state.Ended != null)
                 return;
+            DealSpots();
+            PlaceFigures();
             foreach (UnitData gone in state.Deserted)
                 if (train != null)
                     train.Leave(gone);
@@ -264,18 +288,22 @@ namespace Game.Runtime
             int from = map.IndexOf(GameState.Instance.CurrentCity);
             if (from < 0 || city.cityName == GameState.Instance.CurrentCity)
                 return false;
+            behind = from;
             if (!Plan(from, city, 0f))
                 return false;
 
             float total = 0f;
             for (int i = 0; i + 1 < route.Length; i++)
                 total += map.Cost(map.RoadBetween(route[i], route[i + 1]));
-            if (route.Length > 2)
-                events.Schedule(RoadEvent.Storm, total * 0.25f);
-            events.Schedule(RoadEvent.Ambush, total * 0.5f);
-            GameState.Instance.TripMet = 0;
+            GameState state = GameState.Instance;
+            RoadOddsData odds = state.Odds;
+            if (route.Length > 2 && state.Roll(odds.stormChance))
+                events.Schedule(RoadEvent.Storm, total * RoadOddsData.Between(state.Luck, odds.stormFrom, odds.stormTo));
+            if (state.Roll(odds.ambushChance))
+                events.Schedule(RoadEvent.Ambush, total * RoadOddsData.Between(state.Luck, odds.ambushFrom, odds.ambushTo));
+            state.TripMet = 0;
             ScheduleLeg();
-            GameState.Instance.CurrentCity = "Yolda";
+            state.CurrentCity = "Yolda";
             return true;
         }
 
@@ -298,32 +326,190 @@ namespace Game.Runtime
             lastPos = caravan.transform.position;
             caravan.Go(cities[route[leg]].transform.position);
 
-            routeNote = "Rota: " + SceneNames.Shown(Names(route, 0)) + "   ·   En kısa yol: " + Mathf.RoundToInt(cost) + " birim   ·   Yol sayısı: en az " + hops;
+            ShowRoute("En kısa yol: " + Mathf.RoundToInt(cost) + " birim   ·   Yol sayısı: en az " + hops);
+            return true;
+        }
+
+        /// <summary>Puts the route on the map and in the bar at the bottom.</summary>
+        private void ShowRoute(string about)
+        {
+            routeNote = "Rota: " + SceneNames.Shown(Names(route, 0)) + "   ·   " + about;
             routeText.text = routeNote;
             shownLeft = int.MinValue;
             ShowDeadline(GameState.Instance);
             routePanel.SetActive(true);
             DrawRoute();
-            return true;
         }
 
-        /// <summary>A storm hits the road after the next stop; the route from that stop is worked out again.</summary>
+        private float FromCaravan(int city) => Flat(cities[city].transform.position - caravan.transform.position).magnitude / MapScale;
+
+        /// <summary>A storm strikes the road after the next city: asks whether to drive through it or go round.</summary>
         private void Storm()
         {
             if (leg + 1 >= route.Length)
                 return;
+            GameState state = GameState.Instance;
             int road = map.RoadBetween(route[leg], route[leg + 1]);
-            map.SetWeather(road, StormFactor);
-            GameState.Instance.StormRoad = road;
-            string hit = SceneNames.Shown(map.City(route[leg]) + "–" + map.City(route[leg + 1]));
-            float done = travelled;
-            Vector3 going = cities[route[leg]].transform.position;
-            Plan(route[leg], destination, done);
-            // Plan restarts from the stop as if standing there; keep driving to it first.
+            float rest = FromCaravan(route[leg]), on = rest;
+            for (int i = leg; i + 1 < route.Length; i++)
+                on += map.Cost(map.RoadBetween(route[i], route[i + 1]));
+            float counted = on + map.Cost(road) * (state.Odds.stormDelay - 1f);
+
+            map.SetWeather(road, float.PositiveInfinity);
+            detour = new int[map.CityCount];
+            detourStops = map.FromTheRoad(behind, route[leg], map.IndexOf(destination.cityName), FromCaravan(behind), rest,
+                detour, out detourCost, out detourBack);
+            if (detourStops == 0)
+            {
+                map.ClearWeather(); // no other way: the storm passes
+                return;
+            }
+            state.StormRoad = road;
+            caravan.Paused = true;
+            asking = RoadEvent.Storm;
+            waysideNow = null;
+            bool timed = state.Inn.Active != null && state.Inn.Active.Deadline > 0;
+            System.Array.Resize(ref detour, detourStops);
+            Ask(UIKit.Theme.wagon, "Fırtına!",
+                SceneNames.Shown(map.City(route[leg]) + "–" + map.City(route[leg + 1])) + " yolunu fırtına vurdu.\n"
+                + "Devam: " + Mathf.RoundToInt(on) + " birim" + (timed ? " (süreden " + Mathf.CeilToInt(counted) + ")" : "") + ", vagon kaybedebilirsin.\n"
+                + "Dolaş: " + Mathf.RoundToInt(detourCost) + " birim (" + SceneNames.Shown(Names(detour, 0)) + ")."
+                + (state.Cargo == 1 ? "\nBu son vagonun: onu da kaybedersen oyun biter." : ""),
+                "Dolaş", "Devam et", ButtonLook.Red);
+        }
+
+        /// <summary>Storm choice: keep to the route; the struck road is slow, counts more against the Blood Moon and may cost a wagon.</summary>
+        public void Brave()
+        {
+            if (!StormShown)
+                return;
+            GameState state = GameState.Instance;
+            map.ClearWeather();
+            state.StormBraved = true;
+            if (state.Roll(state.Odds.stormWagonLoss))
+                events.Schedule(RoadEvent.Wreck, travelled + FromCaravan(route[leg]) + map.Cost(state.StormRoad) * 0.5f);
+            caravan.Paused = false;
+            Notice("Fırtınaya doğru gidiyorsun:  o yolda yavaşlayacaksın.");
+        }
+
+        /// <summary>
+        /// Storm choice: the shortest way round. Turning back leaves this road's events behind; an ambush still to come
+        /// moves to the new route.
+        /// </summary>
+        public void GoRound()
+        {
+            if (!StormShown)
+                return;
+            GameState state = GameState.Instance;
+            var kept = new RoadEvent[events.Count];
+            var keptAt = new float[events.Count];
+            for (int i = 0; events.Next(out RoadEvent e, out float at); i++)
+            {
+                kept[i] = e;
+                keptAt[i] = at;
+            }
+            for (int i = 0; i < kept.Length; i++)
+                if (kept[i] == RoadEvent.Ambush)
+                    events.Schedule(kept[i], travelled + detourCost * RoadOddsData.Between(state.Luck, state.Odds.ambushFrom, state.Odds.ambushTo));
+                else if (!detourBack)
+                    events.Schedule(kept[i], keptAt[i]);
+
+            if (detourBack)
+                behind = route[leg];
+            route = detour;
             leg = 0;
-            caravan.Go(going);
-            DrawRoute();
-            Notice("Fırtına!  " + hit + " yolu zorlaştı, rota yeniden hesaplandı.");
+            caravan.Turn(cities[route[0]].transform.position);
+            ShowRoute("Fırtınadan dolaşma: " + Mathf.RoundToInt(detourCost) + " birim");
+            caravan.Paused = false;
+            Notice((detourBack ? "Geri dönüyorsun:  " : "Dolaşıyorsun:  ") + SceneNames.Shown(Names(route, 0)));
+        }
+
+        /// <summary>The storm takes a wagon; true when that was the last one.</summary>
+        private bool Wreck()
+        {
+            GameState state = GameState.Instance;
+            state.Cargo--;
+            if (state.CheckLost())
+            {
+                caravan.Paused = true;
+                return true;
+            }
+            Notice("Fırtına bir vagonu devirdi:  1 vagon geride kaldı");
+            return false;
+        }
+
+        // ---- Where the travellers wait ----
+
+        private RoadSpot SpotOf(RoadEventData w)
+        {
+            RoadSpot[] dealt = GameState.Instance.Spots;
+            return dealt != null && dealt[(int)w.kind].a != null ? dealt[(int)w.kind] : new RoadSpot { a = w.roadA, b = w.roadB, along = w.along };
+        }
+
+        /// <summary>Everyone who moves about goes to wait on another road, clear of the others and the cave.</summary>
+        private void DealSpots()
+        {
+            GameState state = GameState.Instance;
+            if (state.Spots == null)
+                state.Spots = new RoadSpot[(int)RoadEvent.Wreck + 1];
+            foreach (RoadEventData w in wayside)
+            {
+                if (roads == null || System.Array.IndexOf(state.Odds.roaming, w.kind) < 0)
+                    continue;
+                var taken = new RoadSpot[wayside.Length];
+                for (int i = 0; i < wayside.Length; i++)
+                    if (wayside[i] != w)
+                        taken[i] = SpotOf(wayside[i]);
+                    else if (cave != null)
+                        taken[i] = new RoadSpot { a = cave.roadA, b = cave.roadB, along = cave.along };
+                state.Spots[(int)w.kind] = state.Odds.Roam(state.Luck, roads.roads, SpotOf(w), taken);
+            }
+        }
+
+        /// <summary>Works out which of the scene's "Wayside" figures belongs to which event: the one whose own spot is nearest.</summary>
+        private void FindFigures()
+        {
+            GameObject group = GameObject.Find("Wayside");
+            if (group == null || wayside.Length == 0)
+                return;
+            shown = new RoadSpot[wayside.Length];
+            for (int i = 0; i < wayside.Length; i++)
+                shown[i] = new RoadSpot { a = wayside[i].roadA, b = wayside[i].roadB, along = wayside[i].along };
+            figures = new Transform[group.transform.childCount];
+            figureOf = new int[figures.Length];
+            for (int f = 0; f < figures.Length; f++)
+            {
+                figures[f] = group.transform.GetChild(f);
+                float nearest = float.PositiveInfinity;
+                for (int i = 0; i < shown.Length; i++)
+                {
+                    float d = (PoseOf(shown[i]).position - figures[f].position).sqrMagnitude;
+                    if (d >= nearest)
+                        continue;
+                    nearest = d;
+                    figureOf[f] = i;
+                }
+            }
+        }
+
+        /// <summary>Moves the figures along with their events, keeping how they stand to the road.</summary>
+        private void PlaceFigures()
+        {
+            for (int f = 0; f < figures.Length; f++)
+            {
+                Pose from = PoseOf(shown[figureOf[f]]), to = PoseOf(SpotOf(wayside[figureOf[f]]));
+                Quaternion turn = to.rotation * Quaternion.Inverse(from.rotation);
+                figures[f].SetPositionAndRotation(to.position + turn * (figures[f].position - from.position), turn * figures[f].rotation);
+            }
+            for (int i = 0; i < shown.Length; i++)
+                shown[i] = SpotOf(wayside[i]);
+        }
+
+        /// <summary>A spot in the world, facing along its road.</summary>
+        private Pose PoseOf(RoadSpot s)
+        {
+            Vector3 a = cities[map.IndexOf(s.a)].transform.position, b = cities[map.IndexOf(s.b)].transform.position;
+            return new Pose(Vector3.Lerp(a, b, s.along), Quaternion.LookRotation(Flat(b - a)));
         }
 
         /// <summary>
@@ -335,7 +521,10 @@ namespace Game.Runtime
             if (leg < 1)
                 return;
             foreach (RoadEventData w in wayside)
-                ScheduleOnLeg(w.kind, w.roadA, w.roadB, w.along);
+            {
+                RoadSpot s = SpotOf(w);
+                ScheduleOnLeg(w.kind, s.a, s.b, s.along);
+            }
             if (cave != null && !GameState.Instance.CaveCleared)
                 ScheduleOnLeg(RoadEvent.Cave, cave.roadA, cave.roadB, cave.along);
         }
@@ -462,8 +651,8 @@ namespace Game.Runtime
             if (left == shownLeft)
                 return;
             shownLeft = left;
-            // Every trip over more than one road meets a storm a quarter of the way; the detour can miss the deadline.
-            string warn = route != null && route.Length > 2 ? "   ·   Uyarı: çok duraklı rotada fırtına çıkar, elçiyi şehir şehir götür" : "";
+            // Only a trip over more than one road can meet a storm; the way round can miss the deadline.
+            string warn = route != null && route.Length > 2 ? "   ·   Uyarı: çok duraklı rotada fırtına çıkabilir, elçiyi şehir şehir götür" : "";
             routeText.text = routeNote + "\n<color=#FFD24D>Kanlı Ay: kalan " + left + " birim</color>" + warn;
         }
 
@@ -502,6 +691,7 @@ namespace Game.Runtime
             GameState state = GameState.Instance;
             state.TripTo = destination.cityName;
             state.TripNext = map.City(route[leg]);
+            state.TripLast = map.City(behind);
             state.TripAt = caravan.transform.position;
             state.TripTravelled = travelled;
             state.TripEvents = new RoadEvent[events.Count];
@@ -576,7 +766,7 @@ namespace Game.Runtime
         private void Notice(string text)
         {
             Show(UIKit.Theme.quest, text, false);
-            noticeUntil = Time.time + 2.5f;
+            noticeUntil = Time.time + 4f;
         }
 
         /// <summary>A question stands in the middle; a passing note sits higher up, off the caravan.</summary>
@@ -588,14 +778,16 @@ namespace Game.Runtime
             choices.SetActive(ask);
             var rt = (RectTransform)prompt.transform;
             float note = Mathf.Max(88f, 36f + 28f * text.Split('\n').Length);
-            rt.sizeDelta = new Vector2(PromptWidth, ask ? 268f : note);
             rt.anchoredPosition = new Vector2(-PromptWidth / 2f, ask ? -40f : 250f);
             float s = ask ? 84f : 44f;
             promptIcon.rectTransform.sizeDelta = new Vector2(s, s);
             promptIcon.rectTransform.anchoredPosition = new Vector2(ask ? 40f : 28f, ask ? -46f : -22f);
             var trt = (RectTransform)promptText.transform;
             trt.anchoredPosition = new Vector2(ask ? 150f : 88f, ask ? -82f : 0f);
-            trt.sizeDelta = new Vector2(PromptWidth - (ask ? 190f : 116f), ask ? 70f : note);
+            trt.sizeDelta = new Vector2(PromptWidth - (ask ? 190f : 116f), note);
+            float lines = ask ? Mathf.Max(70f, promptText.preferredHeight) : note; // a long question makes the box taller
+            trt.sizeDelta = new Vector2(trt.sizeDelta.x, lines);
+            rt.sizeDelta = new Vector2(PromptWidth, ask ? 198f + lines : note);
             promptText.alignment = ask ? TextAnchor.UpperLeft : TextAnchor.MiddleLeft;
             prompt.SetActive(true);
             noticeUntil = ask ? 0f : noticeUntil;
@@ -619,9 +811,9 @@ namespace Game.Runtime
             UIKit.Stretch((RectTransform)choices.transform);
             var bottom = new Vector2(0.5f, 0f);
             leftText = UIKit.MakeButton(choices.transform, "No", bottom, new Vector2(-280f, 32f), new Vector2(270f, 64f), "",
-                () => { if (WaysideShown) Answer(false); else if (CaveShown) SkipCave(); else Flee(); }, icon: look.boot, fontSize: 25).GetComponentInChildren<Text>();
+                () => { if (WaysideShown) Answer(false); else if (CaveShown) SkipCave(); else if (StormShown) GoRound(); else Flee(); }, icon: look.boot, fontSize: 25).GetComponentInChildren<Text>();
             rightButton = UIKit.MakeButton(choices.transform, "Yes", bottom, new Vector2(10f, 32f), new Vector2(270f, 64f), "",
-                () => { if (WaysideShown) Answer(true); else if (CaveShown) EnterCave(); else Fight(); }, ButtonLook.Red, fontSize: 25).image;
+                () => { if (WaysideShown) Answer(true); else if (CaveShown) EnterCave(); else if (StormShown) Brave(); else Fight(); }, ButtonLook.Red, fontSize: 25).image;
             rightText = rightButton.GetComponentInChildren<Text>();
             prompt.SetActive(false);
 

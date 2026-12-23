@@ -1,4 +1,5 @@
 using System;
+using Game.Simulation;
 using UnityEngine;
 
 namespace Game.Runtime
@@ -19,5 +20,20 @@ namespace Game.Runtime
 
         /// <summary>What <paramref name="city"/> offers. O(n).</summary>
         public Offer[] In(string city) => Array.FindAll(offers, o => o.city == city);
+
+        /// <summary>Which cities sell each ranged soldier, e.g. "Okçu: Kumkale, Yesilvadi   ·   Büyücü: …". O(n²), built once.</summary>
+        public string RangedSellers()
+        {
+            string all = "";
+            for (int i = 0; i < offers.Length; i++)
+            {
+                UnitData unit = offers[i].unit;
+                if (unit.reach == Reach.Melee || Array.FindIndex(offers, o => o.unit == unit) != i)
+                    continue;
+                all += (all.Length > 0 ? "   ·   " : "") + unit.displayName + ": "
+                    + string.Join(", ", Array.ConvertAll(Array.FindAll(offers, o => o.unit == unit), o => o.city));
+            }
+            return all;
+        }
     }
 }

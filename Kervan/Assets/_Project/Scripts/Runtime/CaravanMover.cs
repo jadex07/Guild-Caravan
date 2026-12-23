@@ -6,6 +6,9 @@ namespace Game.Runtime
     {
         public float speed = 6f;
 
+        /// <summary>Slows the caravan down (a storm); 1 is full speed.</summary>
+        [System.NonSerialized] public float pace = 1f;
+
         private Vector3 target;
 
         public bool IsMoving { get; private set; }
@@ -27,6 +30,13 @@ namespace Game.Runtime
             return true;
         }
 
+        /// <summary>Drives to <paramref name="destination"/> from where it stands, even in the middle of a road.</summary>
+        public void Turn(Vector3 destination)
+        {
+            IsMoving = false;
+            Go(destination);
+        }
+
         /// <summary>Places the caravan without travelling (e.g. when the map scene loads).</summary>
         public void Teleport(Vector3 position)
         {
@@ -39,7 +49,7 @@ namespace Game.Runtime
             if (!IsMoving || Paused)
                 return;
 
-            transform.position = Vector3.MoveTowards(transform.position, target, speed * Time.deltaTime);
+            transform.position = Vector3.MoveTowards(transform.position, target, speed * pace * Time.deltaTime);
             if ((transform.position - target).sqrMagnitude <= 1e-6f)
                 IsMoving = false;
         }

@@ -209,8 +209,6 @@ namespace Game.Runtime
         /// <summary>The soldiers this city, or the inn, offers.</summary>
         public void OpenRecruits()
         {
-            if (recruits == null)
-                recruits = Resources.Load<RecruitData>("Recruits");
             offers = recruits.In(GameState.Instance.CurrentCity);
             RefreshRecruits();
             Open(recruitScreen);
@@ -390,7 +388,7 @@ namespace Game.Runtime
             Group(s, 56f, ref y, "Kazanmak için",
                 ("Hedef", "VIP elçiyi Kanlı Ay dolmadan teslim et", 2),
                 ("Kaybedersin", "Lider Şövalye düşerse ya da 3 vagon da giderse", 2),
-                ("İpucu", "Çok duraklı rotada fırtına çıkar: elçiyi şehir şehir götür", 2));
+                ("İpucu", "Çok duraklı rotada fırtına çıkabilir: elçiyi şehir şehir götür", 2));
             y = -112f;
             Group(s, 600f, ref y, "Diziliş",
                 ("Dosta tıkla", "Seçer; başka dosta tıklarsan yer değiştirirler", 2),
@@ -502,6 +500,7 @@ namespace Game.Runtime
 
         private void MakeRecruits(Transform root)
         {
+            recruits = Resources.Load<RecruitData>("Recruits");
             recruitScreen = UIKit.Screen(root, "RecruitScreen", new Vector2(RecruitWidth, 640f), "Asker Al");
             Transform s = recruitScreen.transform;
             UITheme look = UIKit.Theme;
@@ -526,6 +525,8 @@ namespace Game.Runtime
                 + "Kovduğun askerin parası geri gelmez.\n"
                 + "Üç kişiden kalabalık partiye daha çok düşman çıkar; fazladan her düşman " + EncounterData.RewardPerExtraEnemy + " altın kazandırır.\n"
                 + "İpucu: savaştan önce Lider Şövalye'yi arkaya al; o düşerse oyun biter.";
+            UIKit.TextAt(s, 58f, -550f, 850f, 30f, 20, TextAnchor.MiddleLeft, look.ink, look.bold).text =
+                "Menzilli askerler   " + SceneNames.Shown(recruits.RangedSellers());
 
             recruitCount = UIKit.TextAt(s, SoldiersX + 4f, -112f, SoldiersWidth, 40f, 28, TextAnchor.MiddleLeft, look.danger, look.heading);
             for (int i = 0; i < soldierRow.Length; i++)

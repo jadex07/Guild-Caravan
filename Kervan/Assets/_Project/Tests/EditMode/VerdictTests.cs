@@ -32,11 +32,13 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
-        public void StormDetour_MissesTheBloodMoon_ButTheSideRoadsMakeIt()
+        public void StormDetour_MissesTheBloodMoon_ButDrivingThroughOrTheSideRoadsMakeIt()
         {
-            // Han → Tuzla: the storm on Demirgecit–Tuzla sends the caravan back round (33 + 124), past 120;
-            // driving Han → Yesilvadi → Tuzla by hand (35 + 56) has no storm and makes it.
-            Assert.IsNotNull(Verdict.LoseReason(true, 3, 33f + 124f, 120));
+            // Han → Tuzla, a storm on Demirgecit–Tuzla a quarter of the way: turning back there and going round is
+            // 19 + 19 + 35 + 56, past 120; driving through counts the struck road twice (33 + 2 × 42) and just makes it;
+            // driving Han → Yesilvadi → Tuzla by hand (35 + 56) has no storm.
+            Assert.IsNotNull(Verdict.LoseReason(true, 3, 19f + 19f + 35f + 56f, 120));
+            Assert.IsNull(Verdict.LoseReason(true, 3, 33f + 2f * 42f, 120));
             Assert.IsNull(Verdict.LoseReason(true, 3, 35f + 56f, 120));
         }
     }

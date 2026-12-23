@@ -247,6 +247,8 @@ namespace Game.Tests.PlayMode
                     met[(int)RoadEvent.Cave]++;
                     input.SkipCave();
                 }
+                else if (input.StormShown)
+                    input.GoRound();
                 else if (input.AmbushShown)
                     input.Flee();
                 yield return null;
@@ -259,7 +261,7 @@ namespace Game.Tests.PlayMode
         public IEnumerator StormTurnsTheCaravanBack_TravellerIsMetOnce()
         {
             var met = new int[6];
-            yield return Drive(SceneNames.HomeCity, "Tuzla", met); // Han → Demirgecit → Han → Yesilvadi → Tuzla
+            yield return Drive(SceneNames.HomeCity, "Tuzla", met); // Han → (towards Demirgecit, back) → Han → Yesilvadi → Tuzla
             Assert.AreEqual(1, met[(int)RoadEvent.Wounded]);
         }
 

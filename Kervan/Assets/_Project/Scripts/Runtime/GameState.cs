@@ -23,6 +23,8 @@ namespace Game.Runtime
         public Vector3 TripAt;
         /// <summary>The city the caravan was driving to when the ambush struck, and the distance covered so far.</summary>
         public string TripNext;
+        /// <summary>The city it had left behind.</summary>
+        public string TripLast;
         public float TripTravelled;
         /// <summary>Road events still ahead on the cut trip, nearest first.</summary>
         public RoadEvent[] TripEvents = new RoadEvent[0];
@@ -38,8 +40,25 @@ namespace Game.Runtime
         /// <summary>The cave's treasure is taken; its entrance is not offered again this run.</summary>
         public bool CaveCleared;
 
-        /// <summary>The road a storm made harder on the current trip, or -1.</summary>
+        /// <summary>The road a storm struck on the current trip, or -1.</summary>
         public int StormRoad = -1;
+        /// <summary>The player chose to drive through the storm instead of going round.</summary>
+        public bool StormBraved;
+
+        /// <summary>Where the travellers who move about wait, by <see cref="RoadEvent"/>; null until they are dealt out. New after every trip.</summary>
+        public RoadSpot[] Spots;
+
+        /// <summary>The road's dice, and their odds. Tests put in their own.</summary>
+        public System.Random Luck = new System.Random();
+        private RoadOddsData odds;
+        public RoadOddsData Odds
+        {
+            get => odds != null ? odds : odds = Resources.Load<RoadOddsData>("RoadOdds");
+            set => odds = value;
+        }
+
+        /// <summary>True with the given <paramref name="chance"/> (0–1).</summary>
+        public bool Roll(float chance) => Luck.NextDouble() < chance;
 
         /// <summary>The party's marching order from the last fight (roster indices, front first); null before the first.</summary>
         public int[] Formation;
@@ -123,9 +142,11 @@ namespace Game.Runtime
             CurrentCity = SceneNames.HomeCity;
             Gold = 100;
             Inn = new InnQueue();
-            TripTo = TripNext = null;
+            TripTo = TripNext = TripLast = null;
             TripMet = 0;
             StormRoad = -1;
+            StormBraved = false;
+            Spots = null;
             Formation = null;
             Hired = new UnitData[0];
             WagesPaid = 0;
