@@ -10,7 +10,7 @@ namespace Game.Runtime
 {
     /// <summary>
     /// Persistent HUD: gold, wagons and place on a wooden bar, the quest board under it (the inn's line and the carried
-    /// quest; take the next one at the inn), the one navigation button <see cref="SceneFlow"/> asks for, and the menu (Esc),
+    /// quest; click one at the inn to pick it), the one navigation button <see cref="SceneFlow"/> asks for, and the menu (Esc),
     /// whose screens stack on a <see cref="UIScreenStack"/> so Esc / Geri goes back one screen at a time.
     /// </summary>
     public sealed class SceneNav : MonoBehaviour
@@ -28,11 +28,14 @@ namespace Game.Runtime
             public GameObject Root, Pay, Moon;
             public Image Icon;
             public Text Title, Reward, Deadline;
+            public Button Pick;
         }
 
         private const int QueueShown = 3;
         private QuestRow carried;
         private readonly QuestRow[] queue = new QuestRow[QueueShown];
+        private Quest picked;           // the quest "Görevi Al" will take
+        private GameObject marker;      // gold frame and arrow on the picked quest
         private readonly UIScreenStack screens = new UIScreenStack();
         private GameObject menuScreen, controlsScreen, marketScreen, boardScreen, marketButton, endScreen, shade, recruitScreen, recruitButton;
         private Text endTitle, endReason;
@@ -102,8 +105,9 @@ namespace Game.Runtime
             UIKit.Line(innLine.transform, 24f, -56f, BoardWidth - 48f);
             innLineTitle = UIKit.TextAt(innLine.transform, 24f, -62f, 400f, 26f, 18, TextAnchor.MiddleLeft, look.inkMuted, look.bold);
             for (int i = 0; i < QueueShown; i++)
-                queue[i] = MakeQuestRow(innLine.transform, -90f - i * 36f, look.quest);
-            takeQuest = UIKit.MakeButton(innLine.transform, "TakeQuest", topLeft, new Vector2(24f, -204f), new Vector2(220f, 52f), "Görevi Al", TakeQuest, ButtonLook.Green, look.quest);
+                queue[i] = MakePickRow(innLine.transform, i);
+            marker = MakeMarker(innLine.transform);
+            takeQuest = UIKit.MakeButton(innLine.transform, "TakeQuest", topLeft, new Vector2(24f, -224f), new Vector2(220f, 52f), "Görevi Al", TakeQuest, ButtonLook.Green, look.quest);
 
             MakeMenu();
 
@@ -124,6 +128,7 @@ namespace Game.Runtime
             screens.Clear();
             caravan = FindAnyObjectByType<CaravanMover>();
             sceneName = scene.name;
+            picked = null;
             navDirty = true;
         }
 
@@ -356,7 +361,7 @@ namespace Game.Runtime
             float y = -112f;
             Group(s, 56f, ref y, "Yolculuk",
                 ("Şehre tıkla", "Kervan yola çıkar", 1),
-                ("Görevi Al", "Handa sıradaki görevi alır; hedefe varınca altın kazandırır", 2),
+                ("Görevi Al", "Handa tıklayıp seçtiğin görevi alır; hedefe varınca altın verir", 2),
                 ("Asker Al", "Partiyi büyütür (en fazla " + GameState.MaxHired + " asker); düşmanlar da çoğalır", 2),
                 ("Esc", "Menü ya da bir önceki ekran", 1));
             Group(s, 56f, ref y, "Kazanmak için",
@@ -520,8 +525,27 @@ namespace Game.Runtime
         private void BackButton(Transform screen, Vector2 anchor, float x) =>
             UIKit.MakeButton(screen, "Back", anchor, new Vector2(x, 46f), new Vector2(220f, 60f), "Geri", () => Back(), fontSize: 24);
 
-        /// <summary>Inn: the caravan takes the quest at the front of the line. Public so tests can press it.</summary>
-        public void TakeQuest() => GameState.Instance.TakeQuest();
+        /// <summary>Inn: the caravan takes the picked quest. Public so tests can press it.</summary>
+        public void TakeQuest() => GameState.Instance.TakeQuest(PickedPlace(GameState.Instance.Inn));
+
+        /// <summary>Inn: picks the quest on a row of the board; "Görevi Al" takes it.</summary>
+        public void PickQuest(int row)
+        {
+            InnQueue inn = GameState.Instance.Inn;
+            if (inn.Active != null || row < 0 || row >= inn.Count)
+                return;
+            picked = inn[row];
+            RefreshBoard(inn);
+        }
+
+        /// <summary>Where the picked quest stands in the line; the front if nothing is picked.</summary>
+        private int PickedPlace(InnQueue inn)
+        {
+            for (int i = 0; i < inn.Count; i++)
+                if (inn[i] == picked)
+                    return i;
+            return 0;
+        }
 
         private void RefreshBoard(InnQueue inn)
         {
@@ -529,20 +553,22 @@ namespace Game.Runtime
             shownActive = inn.Active;
             board.gameObject.SetActive(sceneName != SceneNames.Battle && sceneName != SceneNames.Boot);
             bool atInn = sceneName == SceneNames.Inn, free = inn.Active == null;
-            Fill(carried, inn.Active, atInn ? "Görev yok — sıradakini al" : "Görev yok — handan al");
+            Fill(carried, inn.Active, atInn ? "Görev yok — listeden seç" : "Görev yok — handan al");
             innLine.SetActive(atInn);
             takeQuest.gameObject.SetActive(free && inn.Count > 0);
             if (atInn)
             {
-                innLineTitle.text = inn.Count > 0 ? "Handa sırada bekleyenler" : "Handa bekleyen yok";
+                innLineTitle.text = inn.Count == 0 ? "Handa bekleyen yok" : free ? "Almak istediğin göreve tıkla" : "Handa sırada bekleyenler";
                 for (int i = 0; i < QueueShown; i++)
                 {
                     queue[i].Root.SetActive(i < inn.Count);
+                    queue[i].Pick.interactable = free;
                     if (i < inn.Count)
                         Fill(queue[i], inn[i], null);
                 }
+                PlaceMarker(free && inn.Count > 0 ? queue[PickedPlace(inn)].Root.transform : null);
             }
-            board.rectTransform.sizeDelta = new Vector2(BoardWidth, !atInn ? 66f : free ? 274f : 214f);
+            board.rectTransform.sizeDelta = new Vector2(BoardWidth, !atInn ? 66f : free ? 294f : 232f);
         }
 
         private static void Fill(QuestRow row, Quest quest, string none)
@@ -558,20 +584,98 @@ namespace Game.Runtime
             if (timed) row.Deadline.text = quest.Deadline.ToString();
         }
 
+        /// <summary>A row of the inn's line: click it to pick that quest.</summary>
+        private QuestRow MakePickRow(Transform parent, int i)
+        {
+            Image band = UIKit.Band(parent, 22f, -92f - i * 43f, BoardWidth - 44f, 40f, 0.3f);
+            band.name = "Quest" + i;
+            Button pick = band.gameObject.AddComponent<Button>();
+            ColorBlock c = pick.colors;
+            c.normalColor = c.selectedColor = new Color(1f, 1f, 1f, 0.35f);
+            c.highlightedColor = Color.white;
+            c.pressedColor = new Color(0.7f, 0.7f, 0.7f);
+            c.disabledColor = Color.clear;
+            pick.colors = c;
+            pick.onClick.AddListener(() => PickQuest(i));
+
+            var content = new GameObject("Content", typeof(RectTransform));
+            content.transform.SetParent(band.transform, false);
+            var rt = (RectTransform)content.transform;
+            UIKit.Stretch(rt);
+            rt.offsetMin = new Vector2(16f, 0f); // room for the marker's arrow
+            rt.offsetMax = new Vector2(0f, -3f);
+            QuestRow row = FillRow(content.transform, UIKit.Theme.quest, 298f, 374f);
+            row.Root = band.gameObject;
+            row.Pick = pick;
+            return row;
+        }
+
+        /// <summary>The picked quest's mark: a gold wash, a gold frame around the row and an arrow at its left.</summary>
+        private static GameObject MakeMarker(Transform parent)
+        {
+            Color gold = UIKit.Theme.gold, edge = new Color(0.72f, 0.45f, 0.06f); // plain gold is too pale for a line on parchment
+            gold.a = 0.45f;
+            Image wash = UIKit.Panel(parent, "Marker", Vector2.zero, Vector2.zero, Vector2.zero, gold);
+            wash.raycastTarget = false;
+            wash.rectTransform.pivot = new Vector2(0.5f, 0.5f);
+            UIKit.Stretch(wash.rectTransform);
+            const float w = 3f;
+            Edge(Vector2.zero, new Vector2(1f, 0f), new Vector2(-w, -w), new Vector2(w, 0f));
+            Edge(new Vector2(0f, 1f), Vector2.one, new Vector2(-w, 0f), new Vector2(w, w));
+            Edge(Vector2.zero, new Vector2(0f, 1f), new Vector2(-w, 0f), Vector2.zero);
+            Edge(new Vector2(1f, 0f), Vector2.one, Vector2.zero, new Vector2(w, 0f));
+            Text arrow = UIKit.TextAt(wash.transform, 0f, 0f, 22f, 40f, 18, TextAnchor.MiddleCenter, UIKit.Theme.danger, UIKit.Theme.bold);
+            arrow.text = "▶";
+            wash.gameObject.AddComponent<PopIn>();
+            wash.gameObject.SetActive(false);
+            return wash.gameObject;
+
+            void Edge(Vector2 min, Vector2 max, Vector2 offsetMin, Vector2 offsetMax)
+            {
+                Image line = UIKit.Panel(wash.transform, "Edge", Vector2.zero, Vector2.zero, Vector2.zero, edge);
+                line.raycastTarget = false;
+                line.rectTransform.anchorMin = min;
+                line.rectTransform.anchorMax = max;
+                line.rectTransform.offsetMin = offsetMin;
+                line.rectTransform.offsetMax = offsetMax;
+            }
+        }
+
+        /// <summary>Moves the marker behind a row's text; null hides it. It pops in again only when it moves.</summary>
+        private void PlaceMarker(Transform row)
+        {
+            if (marker.activeSelf == (row != null) && (row == null || marker.transform.parent == row))
+                return;
+            marker.SetActive(false);
+            if (row == null)
+                return;
+            marker.transform.SetParent(row, false);
+            marker.transform.SetAsFirstSibling();
+            marker.SetActive(true);
+        }
+
         private static QuestRow MakeQuestRow(Transform parent, float y, Sprite icon)
         {
+            Transform box = Row(parent, 16f, y, BoardWidth - 32f, 34f, 1);
+            QuestRow row = FillRow(box, icon, 330f, 410f);
+            row.Root = box.gameObject;
+            return row;
+        }
+
+        private static QuestRow FillRow(Transform row, Sprite icon, float moonX, float payX)
+        {
             UITheme look = UIKit.Theme;
-            Transform row = Row(parent, 16f, y, BoardWidth - 32f, 34f, 1);
-            return new QuestRow
+            var filled = new QuestRow
             {
-                Root = row.gameObject,
                 Icon = UIKit.Icon(row, icon, 6f, -2f, 30f),
-                Title = UIKit.TextAt(row, 44f, 0f, 300f, 34f, 20, TextAnchor.MiddleLeft, look.ink, look.body),
-                Moon = Tag(row, look.moon, 330f, look.danger, out Text deadline),
+                Title = UIKit.TextAt(row, 44f, 0f, moonX - 48f, 34f, 20, TextAnchor.MiddleLeft, look.ink, look.body),
+                Moon = Tag(row, look.moon, moonX, look.danger, out Text deadline),
                 Deadline = deadline,
-                Pay = Tag(row, look.coin, 410f, look.ink, out Text reward),
+                Pay = Tag(row, look.coin, payX, look.ink, out Text reward),
                 Reward = reward
             };
+            filled.Title.horizontalOverflow = HorizontalWrapMode.Overflow; // one line, whatever the names
+            return filled;
         }
 
         /// <summary>A small icon with a number next to it.</summary>

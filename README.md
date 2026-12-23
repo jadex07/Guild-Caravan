@@ -25,7 +25,7 @@
 
 ### Kontroller (PC — Fare öncelikli, klavye kısayollu)
 * **`Sol Tık`**: Haritada şehir seçme, olay seçeneklerini seçme, savaşta hamle ve hedef seçme, han/lonca etkileşimi
-* **Sol üst Görev Tablosu**: Hangi yükün/yolcunun hangi şehre ve ne zamana kadar gideceğini gösterir
+* **Sol üst Görev Tablosu**: Hangi yükün/yolcunun hangi şehre ve ne zamana kadar gideceğini gösterir; handa bir göreve tıklayınca o görev seçilir, **Görevi Al** onu kervana verir
 * **`Q`**: Diziliş ekranında kervanı seçili birimden **bölme (`SplitAfter`)** ve parçaları tekrar **birleştirme (`Concat`)**
 * **`R`**: Kervan dizilişini **ters çevirme (`Reverse`)**
 * **`Z`** *(savaşta)*: **Zaman Rünü** — son hamleyi geri alma; savaş başına sınırlı hak (`RingBufferDeque`)

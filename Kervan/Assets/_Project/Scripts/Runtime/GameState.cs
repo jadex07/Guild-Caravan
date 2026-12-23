@@ -127,10 +127,10 @@ namespace Game.Runtime
             SceneManager.LoadScene(SceneNames.Inn);
         }
 
-        /// <summary>The caravan takes the next quest at the inn with a full train of wagons.</summary>
-        public bool TakeQuest()
+        /// <summary>The caravan takes the quest at <paramref name="place"/> in the inn's line (0: the front) with a full train of wagons.</summary>
+        public bool TakeQuest(int place = 0)
         {
-            if (!Inn.TakeNext())
+            if (!Inn.Take(place))
                 return false;
             GoldAtTakeOff = Gold;
             Cargo = Verdict.StartCargo;
@@ -171,7 +171,9 @@ namespace Game.Runtime
 
         private void NextArrival()
         {
-            Inn.Arrive(Arrivals[nextArrival]);
+            // A new Quest each time: one passed over can still be waiting when the same client comes round again.
+            Quest q = Arrivals[nextArrival];
+            Inn.Arrive(new Quest(q.Title, q.Destination, q.Reward, q.Vip, q.Deadline));
             nextArrival = (nextArrival + 1) % Arrivals.Length;
         }
 

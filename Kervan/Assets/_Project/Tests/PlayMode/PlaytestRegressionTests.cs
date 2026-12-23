@@ -118,6 +118,46 @@ namespace Game.Tests.PlayMode
             Assert.AreSame(nav.gameObject, ButtonAt(onButton).gameObject, "clickable again once the menu is closed");
         }
 
+        /// <summary>Clicks the UI at the middle of the named object, through whatever lies on top there.</summary>
+        private static void ClickOn(string name)
+        {
+            var rt = (RectTransform)GameObject.Find(name).transform;
+            Vector2 at = rt.TransformPoint(rt.rect.center);
+            Button hit = ButtonAt(at);
+            Assert.IsNotNull(hit, name + " can be clicked");
+            Assert.AreEqual(name, hit.name);
+            ExecuteEvents.Execute(hit.gameObject, new PointerEventData(EventSystem.current) { position = at }, ExecuteEvents.pointerClickHandler);
+        }
+
+        [UnityTest]
+        public IEnumerator InnBoard_TheClickedQuestIsMarkedAndTaken()
+        {
+            yield return Load(SceneNames.Inn);
+            yield return null;
+            Quest first = State.Inn[0], second = State.Inn[1], third = State.Inn[2];
+            Assert.AreEqual("Quest0", GameObject.Find("Marker").transform.parent.name, "the front one is picked to begin with");
+
+            ClickOn("Quest1");
+            Assert.AreEqual("Quest1", GameObject.Find("Marker").transform.parent.name);
+            ClickOn("Quest2");
+            Assert.AreEqual("Quest2", GameObject.Find("Marker").transform.parent.name, "the mark follows the click");
+            Assert.IsNull(State.Inn.Active, "picking does not take it yet");
+            yield return new WaitForSecondsRealtime(0.4f);
+            yield return Snap("1c_quest_picked");
+
+            ClickOn("TakeQuest");
+            Assert.AreSame(third, State.Inn.Active);
+            Assert.AreEqual(2, State.Inn.Count);
+            Assert.AreSame(first, State.Inn[0], "the others keep their place");
+            Assert.AreSame(second, State.Inn[1]);
+            yield return null;
+            Assert.IsNull(GameObject.Find("Marker"), "nothing to pick while a quest is carried");
+            Nav.PickQuest(0);
+            Assert.AreSame(third, State.Inn.Active);
+            yield return new WaitForSecondsRealtime(0.4f);
+            yield return Snap("1d_quest_taken");
+        }
+
         /// <summary>Presses and releases a key, as the player would.</summary>
         private static IEnumerator Tap(Key key)
         {
