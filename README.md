@@ -38,6 +38,7 @@
 * Han yolcu/görev kuyruğu, efekt havuzu (`ObjectPool`) ve zamanlı/VIP olay planlayıcı (`MinHeap`)
 * Kaç / savaş seçimli **yol olayları** ve oda tabanlı **mağaralar**
 * Hız sırasına göre işleyen **sıra tabanlı savaş** ve son 10 hamleyi tutan, sıfır-GC **Zaman Rünü**
+* Şehirlerden **asker alma**: parti 6 kişiye kadar büyür, düşmanlar da onunla birlikte çoğalır
 * Çoklu sıralama algoritmalı **Lonca Pazarı** ve geri alınabilir kervan diziliş editörü
 
 ---

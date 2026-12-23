@@ -59,6 +59,12 @@ namespace Game.Runtime
         /// <summary>The end screen's title once the run is won or lost; null while it goes on.</summary>
         public string Ended;
 
+        /// <summary>Soldiers the party has room for besides its first three: six a side fit the battlefield.</summary>
+        public const int MaxHired = 3;
+
+        /// <summary>Soldiers hired in the cities, in order; they come after the first three in roster order.</summary>
+        public UnitData[] Hired = new UnitData[0];
+
         /// <summary>Every delivered quest and what its trip earned; kept across new runs.</summary>
         public readonly Leaderboard Runs = new Leaderboard();
 
@@ -105,6 +111,7 @@ namespace Game.Runtime
             TripMet = 0;
             StormRoad = -1;
             Formation = null;
+            Hired = new UnitData[0];
             Bag = new GuildMarketBoard(12);
             GoldAtTakeOff = 0;
             Cargo = Verdict.StartCargo;
@@ -128,6 +135,22 @@ namespace Game.Runtime
             GoldAtTakeOff = Gold;
             Cargo = Verdict.StartCargo;
             QuestTravelled = 0f;
+            return true;
+        }
+
+        /// <summary>Hires a soldier, who joins at the back of the formation; false without the gold or the room.</summary>
+        public bool Hire(UnitData unit, int price)
+        {
+            if (Gold < price || Hired.Length >= MaxHired)
+                return false;
+            Gold -= price;
+            System.Array.Resize(ref Hired, Hired.Length + 1);
+            Hired[Hired.Length - 1] = unit;
+            if (Formation != null)
+            {
+                System.Array.Resize(ref Formation, Formation.Length + 1);
+                Formation[Formation.Length - 1] = Formation.Length - 1;
+            }
             return true;
         }
 

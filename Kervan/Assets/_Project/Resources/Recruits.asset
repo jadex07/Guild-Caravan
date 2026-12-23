@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f457fa2b4d377674eb4299795ae26964, type: 3}
+  m_Name: Recruits
+  m_EditorClassIdentifier: Game.Runtime::Game.Runtime.RecruitData
+  offers:
+  - city: Kumkale
+    unit: {fileID: 11400000, guid: c09e122a204be314eb47d94616e772b5, type: 2}
+    price: 45
+  - city: Kumkale
+    unit: {fileID: 11400000, guid: c1136a1889c44524a8c3c23b031d788d, type: 2}
+    price: 70
+  - city: Demirgecit
+    unit: {fileID: 11400000, guid: c5a3d51fbe385684ea280def023b212c, type: 2}
+    price: 55
+  - city: Demirgecit
+    unit: {fileID: 11400000, guid: c09e122a204be314eb47d94616e772b5, type: 2}
+    price: 45
+  - city: Yesilvadi
+    unit: {fileID: 11400000, guid: c1136a1889c44524a8c3c23b031d788d, type: 2}
+    price: 70
+  - city: Yesilvadi
+    unit: {fileID: 11400000, guid: 77e8a89eff35b584aa0366df49eff4fc, type: 2}
+    price: 80
+  - city: Tuzla
+    unit: {fileID: 11400000, guid: 77e8a89eff35b584aa0366df49eff4fc, type: 2}
+    price: 80
+  - city: Tuzla
+    unit: {fileID: 11400000, guid: c5a3d51fbe385684ea280def023b212c, type: 2}
+    price: 55

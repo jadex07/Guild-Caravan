@@ -21,7 +21,7 @@ namespace Game.Runtime
         private Text boardText;
         private Button takeQuest;
         private readonly UIScreenStack screens = new UIScreenStack();
-        private GameObject menuScreen, controlsScreen, marketScreen, boardScreen, marketButton, endScreen, shade;
+        private GameObject menuScreen, controlsScreen, marketScreen, boardScreen, marketButton, endScreen, shade, recruitScreen, recruitButton;
         private Text endText;
 
         // Guild market table: one row per bag slot shown, sorted by a clicked column.
@@ -31,6 +31,14 @@ namespace Game.Runtime
         private readonly Text[] headers = new Text[3];
         private static readonly string[] HeaderNames = { "Eşya", "Fiyat", "Ağırlık" };
         private Text marketFooter, leaderText;
+
+        // Soldiers for hire in the city the caravan is in.
+        private const int RecruitRows = 3;
+        private readonly Text[] recruitText = new Text[RecruitRows], recruitPrice = new Text[RecruitRows];
+        private readonly Button[] recruitHire = new Button[RecruitRows];
+        private Text recruitTitle, recruitFooter;
+        private RecruitData recruits;
+        private RecruitData.Offer[] offers = new RecruitData.Offer[0];
         private int sortColumn = 1;
         private bool sortDescending = true;
         private Font font;
@@ -142,6 +150,7 @@ namespace Game.Runtime
             bool show = SceneFlow.TryGetAction(sceneName, shownCity, moving, out string label, out target) && state.Ended == null;
             button.gameObject.SetActive(show);
             marketButton.SetActive(sceneName == SceneNames.City);
+            recruitButton.SetActive(sceneName == SceneNames.City);
             if (show)
                 buttonText.text = label;
         }
@@ -168,6 +177,46 @@ namespace Game.Runtime
             RefreshMarket();
             Open(marketScreen);
         }
+
+        /// <summary>The soldiers this city offers.</summary>
+        public void OpenRecruits()
+        {
+            if (recruits == null)
+                recruits = Resources.Load<RecruitData>("Recruits");
+            offers = recruits.In(GameState.Instance.CurrentCity);
+            RefreshRecruits();
+            Open(recruitScreen);
+        }
+
+        /// <summary>Hires the soldier on a row.</summary>
+        public void Hire(int row)
+        {
+            if (row < 0 || row >= offers.Length)
+                return;
+            GameState.Instance.Hire(offers[row].unit, offers[row].price);
+            RefreshRecruits();
+        }
+
+        private void RefreshRecruits()
+        {
+            GameState state = GameState.Instance;
+            bool full = state.Hired.Length >= GameState.MaxHired;
+            recruitTitle.text = "Asker Al — " + state.CurrentCity;
+            for (int i = 0; i < RecruitRows; i++)
+            {
+                bool has = i < offers.Length;
+                recruitText[i].text = has ? Describe(offers[i].unit) : "";
+                recruitPrice[i].text = has ? offers[i].price + " altın" : "";
+                recruitHire[i].gameObject.SetActive(has);
+                recruitHire[i].interactable = has && !full && state.Gold >= offers[i].price;
+            }
+            recruitFooter.text = "Asker: " + state.Hired.Length + " / " + GameState.MaxHired + (full ? "  (parti dolu)" : "") + "     Altın: " + state.Gold
+                + "\n<size=20>Her askerle düşmanlar da bir kişi artar; zafer " + EncounterData.RewardPerSoldier + " altın fazla kazandırır.</size>";
+        }
+
+        private static string Describe(UnitData u) => u.displayName + "   <size=20>Can " + u.hp + " · Güç " + u.power + " · Hız " + u.speed + "\n"
+            + (u.reach == Reach.Melee ? "Yakın dövüş: yalnız en öndeyken vurur" : "Menzilli: her sıradan vurur")
+            + (u.special == Move.Defend ? " · Savunabilir" : u.special == Move.Spell ? " · Büyüsü tüm düşmanlara vurur" : "") + "</size>";
 
         public void OpenLeaderboard()
         {
@@ -249,6 +298,8 @@ namespace Game.Runtime
             MenuButton(root, new Vector2(1f, 1f), new Vector2(-196f, -16f), new Vector2(180f, 48f), "Menü (Esc)", OpenMenu);
             marketButton = MenuButton(root, new Vector2(1f, 1f), new Vector2(-452f, -16f), new Vector2(240f, 48f), "Lonca Pazarı (Tab)", OpenMarket);
 
+            recruitButton = MenuButton(root, new Vector2(1f, 1f), new Vector2(-648f, -16f), new Vector2(180f, 48f), "Asker Al", OpenRecruits);
+
             // Behind the open screen, over everything else: clicks do not reach the game.
             Image shadeBg = Panel(root, "Shade", Vector2.zero, Vector2.zero, Vector2.zero);
             shadeBg.rectTransform.anchorMax = Vector2.one;
@@ -266,7 +317,7 @@ namespace Game.Runtime
             MenuButton(menuScreen.transform, new Vector2(0.5f, 0.5f), new Vector2(-140f, -80f), new Vector2(280f, 56f), "Devam", screens.Clear);
             menuScreen.SetActive(false);
 
-            controlsScreen = Panel(root, "ControlsScreen", new Vector2(0.5f, 0.5f), new Vector2(-460f, 0f), new Vector2(920f, 440f)).gameObject;
+            controlsScreen = Panel(root, "ControlsScreen", new Vector2(0.5f, 0.5f), new Vector2(-460f, 0f), new Vector2(920f, 590f)).gameObject;
             controlsScreen.GetComponent<Image>().color = new Color(0.08f, 0.06f, 0.05f, 0.92f);
             Text help = Label(controlsScreen.transform, font, 24, TextAnchor.UpperLeft);
             var hrt = (RectTransform)help.transform;
@@ -278,6 +329,7 @@ namespace Game.Runtime
                 + "Kazan: VIP elçiyi Kanlı Ay dolmadan teslim et. Kaybet: Lider Şövalye düşer ya da 3 vagon da gider.\n"
                 + "    Çok duraklı rotada fırtına çıkar ve yol uzar: elçiyi şehir şehir götür.\n"
                 + "Şehir: Tab → Lonca Pazarı; sütun başlığına tıkla sırala, Sat ile ganimeti sat.\n"
+                + "    Asker Al → partiyi büyüt (en fazla " + GameState.MaxHired + " asker); düşmanlar da çoğalır.\n"
                 + "Diziliş: dosta tıkla seç · Q arkasından böl, öne al · R ters çevir ·\n"
                 + "    başka dosta tıkla yer değiştir · Otomatik Diz · Ctrl+Z geri al · Ctrl+Y yinele\n"
                 + "Savaş: düşmana tıkla saldır · yanındaki dosta tıkla yer değiştir ·\n"
@@ -331,6 +383,23 @@ namespace Game.Runtime
             frt.offsetMax = new Vector2(-300f, 0f);
             MenuButton(marketScreen.transform, new Vector2(1f, 0f), new Vector2(-270f, 24f), new Vector2(240f, 56f), "Geri", () => Back());
             marketScreen.SetActive(false);
+
+            recruitScreen = MakeScreen(root, "RecruitScreen", new Vector2(900f, 470f));
+            recruitTitle = Label(recruitScreen.transform, font, 34, TextAnchor.UpperCenter);
+            ((RectTransform)recruitTitle.transform).offsetMax = new Vector2(0f, -18f);
+            for (int i = 0; i < RecruitRows; i++)
+            {
+                float y = -80f - i * 84f;
+                recruitText[i] = Cell(recruitScreen.transform, 40f, y, 560f, 70f);
+                recruitPrice[i] = Cell(recruitScreen.transform, 610f, y, 130f, 70f);
+                int row = i;
+                recruitHire[i] = MenuButton(recruitScreen.transform, new Vector2(0f, 1f), new Vector2(760f, y - 11f), new Vector2(110f, 48f), "Al", () => Hire(row)).GetComponent<Button>();
+            }
+            recruitFooter = Label(recruitScreen.transform, font, 24, TextAnchor.LowerLeft);
+            var rrt = (RectTransform)recruitFooter.transform;
+            rrt.offsetMin = new Vector2(40f, 90f);
+            MenuButton(recruitScreen.transform, new Vector2(1f, 0f), new Vector2(-270f, 24f), new Vector2(240f, 56f), "Geri", () => Back());
+            recruitScreen.SetActive(false);
         }
 
         private GameObject MakeScreen(Transform root, string name, Vector2 size)
@@ -340,9 +409,9 @@ namespace Game.Runtime
             return go;
         }
 
-        private Text Cell(Transform parent, float x, float y, float width)
+        private Text Cell(Transform parent, float x, float y, float width, float height = 42f)
         {
-            Image bg = Panel(parent, "Cell", new Vector2(0f, 1f), new Vector2(x, y), new Vector2(width, 42f));
+            Image bg = Panel(parent, "Cell", new Vector2(0f, 1f), new Vector2(x, y), new Vector2(width, height));
             bg.color = new Color(0f, 0f, 0f, 0f);
             Text t = Label(bg.transform, font, 24, TextAnchor.MiddleLeft);
             return t;

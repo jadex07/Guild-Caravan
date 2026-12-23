@@ -23,7 +23,7 @@ namespace Game.Tests.PlayMode
         }
 
         /// <summary>Renders the main camera with the HUD drawn into it, to Logs/Screens/play_*.png.</summary>
-        private static IEnumerator Snap(string name)
+        internal static IEnumerator Snap(string name)
         {
             yield return null;
             Camera cam = Camera.main;

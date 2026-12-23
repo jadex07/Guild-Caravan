@@ -219,7 +219,8 @@ namespace Game.Runtime
                     Wayside(e);
             }
 
-            if (caravan.IsMoving)
+            // An open question holds the arrival too: a slow frame can reach the city and an event at once.
+            if (caravan.IsMoving || caravan.Paused)
                 return;
             if (leg < route.Length - 1)
             {
@@ -289,7 +290,7 @@ namespace Game.Runtime
             lastPos = caravan.transform.position;
             caravan.Go(cities[route[leg]].transform.position);
 
-            routeNote = "Rota: " + Names(route, 0) + "   ·   Dijkstra: " + Mathf.RoundToInt(cost) + " birim   ·   BFS: en az " + hops + " yol";
+            routeNote = "Rota: " + Names(route, 0) + "   ·   En kısa yol: " + Mathf.RoundToInt(cost) + " birim   ·   Yol sayısı: en az " + hops;
             routeText.text = routeNote;
             shownLeft = int.MinValue;
             ShowDeadline(GameState.Instance);
@@ -438,7 +439,7 @@ namespace Game.Runtime
             int loss = FleeLoss();
             leftText.text = "Kaç";
             rightText.text = "Savaş";
-            Show("Goblin pususu!  Güçleri " + EncounterData.Power(ambush.Enemies) + ", kervanın " + EncounterData.Power(ambush.party)
+            Show("Goblin pususu!  Güçleri " + EnemyPower + ", kervanın " + PartyPower
                 + ".\nKaçarsan " + loss + " altın ve 1 yük vagonu kaybedersin.", true);
         }
 
@@ -532,7 +533,10 @@ namespace Game.Runtime
             return null;
         }
 
-        private int FleeLoss() => Simulation.Ambush.FleeLoss(EncounterData.Power(ambush.Enemies), EncounterData.Power(ambush.party), GameState.Instance.Gold);
+        private int PartyPower => EncounterData.Power(ambush.PartyWith(GameState.Instance.Hired));
+        private int EnemyPower => EncounterData.Power(ambush.EnemiesAgainst(GameState.Instance.Hired.Length));
+
+        private int FleeLoss() => Simulation.Ambush.FleeLoss(EnemyPower, PartyPower, GameState.Instance.Gold);
 
         /// <summary>Ambush choice: pay the loss and drive on.</summary>
         public void Flee()

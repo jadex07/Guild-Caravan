@@ -14,34 +14,28 @@ using static Game.Tests.PlayMode.SceneFlowPlayTests;
 
 namespace Game.Tests.PlayMode
 {
-    /// <summary>Bugs found in the December playtest review. Every test starts and leaves a new run at the inn, without delivering quests.</summary>
-    public sealed class PlaytestRegressionTests
+    /// <summary>Bugs found in the December playtest review.</summary>
+    public sealed class PlaytestRegressionTests : NewRunFixture
     {
-        private static GameState State => GameState.Instance;
-
-        [UnitySetUp]
-        public IEnumerator StartRun()
+        [UnityTest]
+        public IEnumerator SlowFrame_ArrivalDoesNotSkipTheAmbush()
         {
-            SceneManager.LoadScene(SceneNames.Boot);
-            yield return WaitForScene(SceneNames.Inn);
-            yield return NewRun();
-        }
-
-        [UnityTearDown]
-        public IEnumerator NewRun()
-        {
-            Time.timeScale = 1f;
-            Nav.Screens.Clear();
-            State.NewRun();
+            yield return Load(SceneNames.WorldMap);
+            var input = Object.FindAnyObjectByType<WorldMapInput>();
+            input.caravan.speed = 100000f; // the whole road in one frame
+            Assert.IsTrue(input.TravelTo(WorldMapInput.FindCity("Kumkale")));
             yield return null;
-            yield return WaitForScene(SceneNames.Inn);
-        }
-
-        private static IEnumerator Load(string scene)
-        {
-            SceneManager.LoadScene(scene);
             yield return null;
-            yield return WaitForScene(scene);
+            Assert.IsTrue(input.WaysideShown, "the bridge keeper still asks");
+            input.Answer(false);
+            yield return null;
+            yield return null;
+            Assert.IsTrue(input.AmbushShown, "the goblins still strike");
+            Assert.AreEqual("Yolda", State.CurrentCity);
+            input.Flee();
+            yield return null;
+            yield return null;
+            Assert.AreEqual("Kumkale", State.CurrentCity, "the trip ends once every question is answered");
         }
 
         // ---- Battle ----

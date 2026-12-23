@@ -22,6 +22,7 @@ namespace Game.Editor
             BuildBoot();
             GoblinCave();
             WaysideEvents();
+            Recruits();
             WorldMapSceneBuilder.Build();
             BuildCity();
             BuildBattle();
@@ -193,6 +194,36 @@ namespace Game.Editor
             AssetDatabase.SaveAssets();
             return cave;
         }
+
+        /// <summary>The soldiers for hire: two kinds per city. Needs the units <see cref="TestAmbush"/> makes.</summary>
+        [MenuItem("Kervan/Askerleri Olustur")]
+        public static void Recruits()
+        {
+            EncounterData ambush = TestAmbush();
+            UnitData archer = ambush.party[1], mage = ambush.party[2];
+            UnitData guard = UnitAsset("HiredGuard", "Muhafız", "Guard", 34, 6, 3, Reach.Melee, Move.Defend);
+            UnitData mercenary = UnitAsset("Mercenary", "Paralı Asker", "Bandit", 28, 9, 4, Reach.Melee);
+
+            AssetUtil.EnsureFolder("Assets/_Project/Resources");
+            const string path = "Assets/_Project/Resources/Recruits.asset";
+            var r = AssetDatabase.LoadAssetAtPath<RecruitData>(path);
+            if (r == null)
+            {
+                r = ScriptableObject.CreateInstance<RecruitData>();
+                AssetDatabase.CreateAsset(r, path);
+            }
+            r.offers = new[]
+            {
+                Offer("Kumkale", guard, 45), Offer("Kumkale", archer, 70),
+                Offer("Demirgecit", mercenary, 55), Offer("Demirgecit", guard, 45),
+                Offer("Yesilvadi", archer, 70), Offer("Yesilvadi", mage, 80),
+                Offer("Tuzla", mage, 80), Offer("Tuzla", mercenary, 55)
+            };
+            EditorUtility.SetDirty(r);
+            AssetDatabase.SaveAssets();
+        }
+
+        private static RecruitData.Offer Offer(string city, UnitData unit, int price) => new RecruitData.Offer { city = city, unit = unit, price = price };
 
         /// <summary>The bridge keeper, the wounded traveller and the trader, each on its own road.</summary>
         private static void WaysideEvents()
