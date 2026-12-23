@@ -23,6 +23,7 @@ namespace Game.Runtime
         private sealed class Member
         {
             public string name;
+            public UnitData unit; // null for a wagon
             public Transform body;
             public float length;
             public bool isWagon;
@@ -59,10 +60,10 @@ namespace Game.Runtime
                 UnitData unit = units[ordered ? state.Formation[k] : k];
                 Transform body = Instantiate(unit.prefab, transform).transform;
                 body.localScale *= unitScale;
-                Add(unit.displayName, body, 0.9f * unitScale, false);
+                Add(unit.displayName, body, 0.9f * unitScale, unit);
             }
             for (int w = 0; w < state.Cargo; w++)
-                Add("Vagon", MakeWagon(), 0f, true);
+                Add("Vagon", MakeWagon(), 0f, null);
             SetMoving(false, true);
             if (trail.Count == 0)
                 Seed(-head.transform.forward);
@@ -124,9 +125,23 @@ namespace Game.Runtime
             return from + dir * d;
         }
 
-        private void Add(string name, Transform body, float length, bool isWagon)
+        /// <summary>A soldier leaves the caravan: his node is taken out of the list and those behind him close up. O(n).</summary>
+        public void Leave(UnitData unit)
         {
-            var m = new Member { name = name, body = body, isWagon = isWagon, anims = body.GetComponentsInChildren<Animator>() };
+            for (ListNode<Member> n = line.Last; n != null; n = n.Prev)
+            {
+                if (n.Value.unit != unit)
+                    continue;
+                line.Remove(n);
+                Destroy(n.Value.body.gameObject);
+                return;
+            }
+        }
+
+        private void Add(string name, Transform body, float length, UnitData unit)
+        {
+            bool isWagon = unit == null;
+            var m = new Member { name = name, unit = unit, body = body, isWagon = isWagon, anims = body.GetComponentsInChildren<Animator>() };
             m.length = isWagon ? Length(body) : length;
             foreach (Animator a in m.anims)
             {

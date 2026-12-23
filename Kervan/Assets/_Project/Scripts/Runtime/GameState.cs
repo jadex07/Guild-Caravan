@@ -59,11 +59,27 @@ namespace Game.Runtime
         /// <summary>The end screen's title once the run is won or lost; null while it goes on.</summary>
         public string Ended;
 
-        /// <summary>Soldiers the party has room for besides its first three: six a side fit the battlefield.</summary>
-        public const int MaxHired = 3;
+        /// <summary>Soldiers the party has room for besides the Leader Knight: six a side fit the battlefield.</summary>
+        public const int MaxHired = 5;
 
-        /// <summary>Soldiers hired in the cities, in order; they come after the first three in roster order.</summary>
+        /// <summary>The hired soldiers, in order; they come after the Leader Knight (roster index 0). A run starts without any.</summary>
         public UnitData[] Hired = new UnitData[0];
+
+        /// <summary>What the soldiers cost at the end of every trip.</summary>
+        public int Wages
+        {
+            get
+            {
+                int sum = 0;
+                foreach (UnitData u in Hired)
+                    sum += u.wage;
+                return sum;
+            }
+        }
+
+        /// <summary>The last arrival: wages paid, and the soldiers who left because there was no gold for theirs.</summary>
+        public int WagesPaid;
+        public UnitData[] Deserted = new UnitData[0];
 
         /// <summary>Every delivered quest and what its trip earned; kept across new runs.</summary>
         public readonly Leaderboard Runs = new Leaderboard();
@@ -112,6 +128,8 @@ namespace Game.Runtime
             StormRoad = -1;
             Formation = null;
             Hired = new UnitData[0];
+            WagesPaid = 0;
+            Deserted = new UnitData[0];
             Bag = new GuildMarketBoard(12);
             GoldAtTakeOff = 0;
             Cargo = Verdict.StartCargo;
@@ -154,6 +172,41 @@ namespace Game.Runtime
             return true;
         }
 
+        /// <summary>Sends the hired soldier at <paramref name="place"/> away, without a refund; the others keep their order. O(n).</summary>
+        public bool Dismiss(int place)
+        {
+            if (place < 0 || place >= Hired.Length)
+                return false;
+            var left = new UnitData[Hired.Length - 1];
+            for (int i = 0; i < left.Length; i++)
+                left[i] = Hired[i < place ? i : i + 1];
+            Hired = left;
+            if (Formation == null)
+                return true;
+            // Close the gap in the marching order: the roster behind the one who left moves up by one.
+            int gone = place + 1;
+            var order = new int[Formation.Length - 1];
+            for (int i = 0, k = 0; i < Formation.Length; i++)
+                if (Formation[i] != gone)
+                    order[k++] = Formation[i] > gone ? Formation[i] - 1 : Formation[i];
+            Formation = order;
+            return true;
+        }
+
+        /// <summary>Pays every soldier for the trip; while the gold does not cover it, the one hired last leaves unpaid.</summary>
+        private void PayWages()
+        {
+            Deserted = new UnitData[0];
+            while (Wages > Gold)
+            {
+                System.Array.Resize(ref Deserted, Deserted.Length + 1);
+                Deserted[Deserted.Length - 1] = Hired[Hired.Length - 1];
+                Dismiss(Hired.Length - 1);
+            }
+            WagesPaid = Wages;
+            Gold -= WagesPaid;
+        }
+
         /// <summary>Ends the run if a lose rule is met; true when it did.</summary>
         public bool CheckLost(bool leaderAlive = true)
         {
@@ -177,15 +230,16 @@ namespace Game.Runtime
             nextArrival = (nextArrival + 1) % Arrivals.Length;
         }
 
-        /// <summary>The caravan reached <paramref name="city"/>: hand over the quest if it was going there. Returns the reward.</summary>
+        /// <summary>The caravan reached <paramref name="city"/>: hand over the quest if it was going there, then pay the soldiers. Returns the reward.</summary>
         public int Arrive(string city)
         {
             CurrentCity = city;
             Quest quest = Inn.Active;
             int reward = Inn.Deliver(city);
+            Gold += reward;
+            PayWages();
             if (reward > 0)
             {
-                Gold += reward;
                 Runs.Add(new RunRecord(SceneNames.HomeCity + " → " + city + "  (" + quest.Title + ")", Gold - GoldAtTakeOff));
                 NextArrival();
                 if (Verdict.Won(quest, Cargo))

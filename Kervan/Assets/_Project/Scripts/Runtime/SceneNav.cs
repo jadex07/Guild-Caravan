@@ -55,12 +55,15 @@ namespace Game.Runtime
         private readonly Text[] leaderRoute = new Text[LeaderRows], leaderGold = new Text[LeaderRows];
         private GameObject leaderEmpty;
 
-        // Soldiers for hire in the city the caravan is in.
-        private const int RecruitRows = 3;
+        // Soldiers for hire where the caravan is (left), and the ones it has (right).
+        private const int RecruitRows = 2;
         private readonly GameObject[] recruitRow = new GameObject[RecruitRows];
         private readonly Text[] recruitName = new Text[RecruitRows], recruitStats = new Text[RecruitRows], recruitNote = new Text[RecruitRows], recruitPrice = new Text[RecruitRows];
         private readonly Button[] recruitHire = new Button[RecruitRows];
-        private Text recruitTitle, recruitCount;
+        private readonly GameObject[] soldierRow = new GameObject[GameState.MaxHired];
+        private readonly Text[] soldierName = new Text[GameState.MaxHired], soldierWage = new Text[GameState.MaxHired];
+        private Text recruitTitle, recruitCount, recruitWages;
+        private GameObject soldiersNone;
         private RecruitData recruits;
         private RecruitData.Offer[] offers = new RecruitData.Offer[0];
         private int sortColumn = 1;
@@ -173,7 +176,9 @@ namespace Game.Runtime
             bool show = SceneFlow.TryGetAction(sceneName, shownCity, moving, out string label, out target) && state.Ended == null;
             button.gameObject.SetActive(show);
             marketButton.SetActive(sceneName == SceneNames.City);
-            recruitButton.SetActive(sceneName == SceneNames.City);
+            // The inn has no market: the recruit button takes its place.
+            recruitButton.SetActive(sceneName == SceneNames.City || sceneName == SceneNames.Inn);
+            ((RectTransform)recruitButton.transform).anchoredPosition = new Vector2(sceneName == SceneNames.Inn ? -396f : -690f, -16f);
             if (show)
                 buttonText.text = label;
         }
@@ -201,7 +206,7 @@ namespace Game.Runtime
             Open(marketScreen);
         }
 
-        /// <summary>The soldiers this city offers.</summary>
+        /// <summary>The soldiers this city, or the inn, offers.</summary>
         public void OpenRecruits()
         {
             if (recruits == null)
@@ -220,6 +225,13 @@ namespace Game.Runtime
             RefreshRecruits();
         }
 
+        /// <summary>Sends away the caravan's own soldier on a row.</summary>
+        public void Dismiss(int row)
+        {
+            GameState.Instance.Dismiss(row);
+            RefreshRecruits();
+        }
+
         private void RefreshRecruits()
         {
             GameState state = GameState.Instance;
@@ -235,14 +247,25 @@ namespace Game.Runtime
                 UnitData u = offers[i].unit;
                 bool rich = state.Gold >= offers[i].price;
                 recruitName[i].text = u.displayName;
-                recruitStats[i].text = "Can " + u.hp + "   ·   Güç " + u.power + "   ·   Hız " + u.speed;
+                recruitStats[i].text = "Can " + u.hp + "   ·   Güç " + u.power + "   ·   Hız " + u.speed + "   ·   Yolculuk ücreti " + u.wage;
                 recruitNote[i].text = Describe(u);
                 recruitPrice[i].text = offers[i].price.ToString();
                 recruitPrice[i].color = rich ? look.ink : look.danger;
                 recruitHire[i].interactable = !full && rich;
             }
-            ((RectTransform)recruitScreen.transform).sizeDelta = new Vector2(RecruitWidth, 268f + offers.Length * 116f);
-            recruitCount.text = "Asker: " + state.Hired.Length + " / " + GameState.MaxHired + (full ? "  (parti dolu)" : "") + "     Altın: " + state.Gold;
+            for (int i = 0; i < soldierRow.Length; i++)
+            {
+                bool has = i < state.Hired.Length;
+                soldierRow[i].SetActive(has);
+                if (!has)
+                    continue;
+                soldierName[i].text = state.Hired[i].displayName;
+                soldierWage[i].text = "Ücret " + state.Hired[i].wage;
+            }
+            soldiersNone.SetActive(state.Hired.Length == 0);
+            recruitCount.text = "Askerlerin: " + state.Hired.Length + " / " + GameState.MaxHired + (full ? "  (dolu)" : "");
+            recruitWages.text = "Altın: " + state.Gold + "     Her yolculuğun ücreti: " + state.Wages;
+            recruitWages.color = state.Wages > state.Gold ? look.danger : look.ink;
         }
 
         private static string Describe(UnitData u) => (u.reach == Reach.Melee ? "Yakın dövüş: yalnız en öndeyken vurur" : "Menzilli: her sıradan vurur")
@@ -362,7 +385,7 @@ namespace Game.Runtime
             Group(s, 56f, ref y, "Yolculuk",
                 ("Şehre tıkla", "Kervan yola çıkar", 1),
                 ("Görevi Al", "Handa tıklayıp seçtiğin görevi alır; hedefe varınca altın verir", 2),
-                ("Asker Al", "Partiyi büyütür (en fazla " + GameState.MaxHired + " asker); düşmanlar da çoğalır", 2),
+                ("Asker Al", "Handa ve şehirde; en fazla " + GameState.MaxHired + " asker. Her yolculuk sonunda ücret alırlar", 2),
                 ("Esc", "Menü ya da bir önceki ekran", 1));
             Group(s, 56f, ref y, "Kazanmak için",
                 ("Hedef", "VIP elçiyi Kanlı Ay dolmadan teslim et", 2),
@@ -475,17 +498,17 @@ namespace Game.Runtime
             BackButton(s, new Vector2(1f, 0f), -260f);
         }
 
-        private const float RecruitWidth = 960f;
+        private const float RecruitWidth = 1440f, SoldiersX = 942f, SoldiersWidth = 448f;
 
         private void MakeRecruits(Transform root)
         {
-            recruitScreen = UIKit.Screen(root, "RecruitScreen", new Vector2(RecruitWidth, 500f), "Asker Al");
+            recruitScreen = UIKit.Screen(root, "RecruitScreen", new Vector2(RecruitWidth, 640f), "Asker Al");
             Transform s = recruitScreen.transform;
             UITheme look = UIKit.Theme;
             recruitTitle = s.GetComponentInChildren<Text>(true);
             for (int i = 0; i < RecruitRows; i++)
             {
-                Transform row = Row(s, 50f, -114f - i * 116f, 860f, 108f, 0);
+                Transform row = Row(s, 50f, -162f - i * 116f, 860f, 108f, 0);
                 recruitRow[i] = row.gameObject;
                 UIKit.Icon(row, look.helmet, 16f, -18f, 72f);
                 recruitName[i] = UIKit.TextAt(row, 106f, -8f, 480f, 36f, 30, TextAnchor.MiddleLeft, look.ink, look.heading);
@@ -496,20 +519,29 @@ namespace Game.Runtime
                 int at = i;
                 recruitHire[i] = UIKit.MakeButton(row, "Hire", new Vector2(0f, 1f), new Vector2(734f, -26f), new Vector2(112f, 56f), "Al", () => Hire(at), ButtonLook.Green, fontSize: 24);
             }
-            // The screen's height follows the number of offers, so the footer hangs on the bottom.
-            var bottomLeft = new Vector2(0f, 0f);
-            recruitCount = Footer(s, bottomLeft, 92f, 22, look.ink, look.bold);
-            Footer(s, bottomLeft, 50f, 18, look.inkMuted, look.body).text = "Her askerle düşmanlar da bir kişi artar;\nzafer " + EncounterData.RewardPerSoldier + " altın fazla kazandırır.";
-            BackButton(s, new Vector2(1f, 0f), -260f);
-        }
+            UIKit.TextAt(s, 54f, -112f, 600f, 40f, 28, TextAnchor.MiddleLeft, look.danger, look.heading).text = "Satılık askerler";
+            recruitWages = UIKit.TextAt(s, 58f, -408f, 840f, 36f, 24, TextAnchor.MiddleLeft, look.ink, look.bold);
+            UIKit.TextAt(s, 58f, -450f, 850f, 120f, 19, TextAnchor.UpperLeft, look.inkMuted, look.body).text =
+                "Ücretler her yolculuğun sonunda ödenir; altın yetmezse en son aldığın asker ayrılır.\n"
+                + "Kovduğun askerin parası geri gelmez.\n"
+                + "Üç kişiden kalabalık partiye daha çok düşman çıkar; fazladan her düşman " + EncounterData.RewardPerExtraEnemy + " altın kazandırır.\n"
+                + "İpucu: savaştan önce Lider Şövalye'yi arkaya al; o düşerse oyun biter.";
 
-        private static Text Footer(Transform parent, Vector2 corner, float y, int size, Color color, Font font)
-        {
-            Text t = UIKit.TextAt(parent, 0f, 0f, 600f, 40f, size, TextAnchor.LowerLeft, color, font);
-            var rt = (RectTransform)t.transform;
-            rt.anchorMin = rt.anchorMax = rt.pivot = corner;
-            rt.anchoredPosition = new Vector2(58f, y);
-            return t;
+            recruitCount = UIKit.TextAt(s, SoldiersX + 4f, -112f, SoldiersWidth, 40f, 28, TextAnchor.MiddleLeft, look.danger, look.heading);
+            for (int i = 0; i < soldierRow.Length; i++)
+            {
+                Transform row = Row(s, SoldiersX, -162f - i * 66f, SoldiersWidth, 60f, 0);
+                soldierRow[i] = row.gameObject;
+                UIKit.Icon(row, look.helmet, 12f, -10f, 40f);
+                soldierName[i] = UIKit.TextAt(row, 64f, 0f, 170f, 60f, 24, TextAnchor.MiddleLeft, look.ink, look.heading);
+                soldierWage[i] = UIKit.TextAt(row, 236f, 0f, 100f, 60f, 20, TextAnchor.MiddleLeft, look.inkMuted, look.bold);
+                int at = i;
+                UIKit.MakeButton(row, "Dismiss" + i, new Vector2(0f, 1f), new Vector2(340f, -8f), new Vector2(98f, 44f), "Kov", () => Dismiss(at), ButtonLook.Red, fontSize: 20);
+            }
+            Text none = UIKit.TextAt(s, SoldiersX + 4f, -162f, SoldiersWidth, 60f, 20, TextAnchor.MiddleLeft, look.inkMuted, look.body);
+            none.text = "Lider Şövalye tek başına.";
+            soldiersNone = none.gameObject;
+            BackButton(s, new Vector2(1f, 0f), -260f);
         }
 
         /// <summary>A table row: an empty box with every other one shaded.</summary>

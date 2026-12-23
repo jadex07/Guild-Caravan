@@ -13,6 +13,14 @@ namespace Game.Tests.PlayMode
     {
         internal static SceneNav Nav => Object.FindAnyObjectByType<SceneNav>();
 
+        /// <summary>An archer and a mage join the leader: a party of three, roster order leader, archer, mage.</summary>
+        internal static void GiveSoldiers(GameState state)
+        {
+            var recruits = Resources.Load<RecruitData>("Recruits");
+            RecruitData.Offer[] o = recruits.In("Yesilvadi");
+            state.Hired = new[] { o[0].unit, o[1].unit };
+        }
+
         internal static IEnumerator WaitForScene(string name)
         {
             float end = Time.realtimeSinceStartup + 20f;
@@ -213,6 +221,7 @@ namespace Game.Tests.PlayMode
             Assert.GreaterOrEqual(GameState.Instance.StormRoad, 0, "a storm hit a quarter of the way");
             StringAssert.Contains("Han", input.RouteAhead, "the storm sent the caravan round by Han");
             yield return Snap("4c_storm_ambush");
+            GiveSoldiers(GameState.Instance);
             GameState.Instance.Formation = new[] { 2, 1, 0 }; // as if the last fight ended reversed
             input.Fight();
             yield return WaitForScene(SceneNames.Battle);
@@ -353,6 +362,7 @@ namespace Game.Tests.PlayMode
             yield return Until(() => input.CaveShown);
             Assert.IsTrue(input.CaveShown, "the cave opens three quarters along the Han–Yesilvadi road");
             yield return Snap("10_cave_entrance");
+            GiveSoldiers(state);
             input.EnterCave();
             yield return WaitForScene(SceneNames.Battle);
 
@@ -504,6 +514,7 @@ namespace Game.Tests.PlayMode
 
             // Run 2: fight, Auto-Arrange, the leader falls.
             yield return VipRun(state);
+            GiveSoldiers(state);
             state.Formation = new[] { 2, 1, 0 };
             yield return ToAmbush("Tuzla");
             Object.FindAnyObjectByType<WorldMapInput>().Fight();

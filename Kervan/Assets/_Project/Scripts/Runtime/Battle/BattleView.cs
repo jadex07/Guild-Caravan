@@ -125,9 +125,9 @@ namespace Game.Runtime
         /// <summary>A cave room brings its own enemies: their models take the spots of the scene's.</summary>
         private void SwapEnemies()
         {
-            for (int k = 0; k < encounter.Enemies.Length && encounter.party.Length + k < fighters.Length; k++)
+            for (int k = 0; k < encounter.Enemies.Length; k++)
             {
-                int i = encounter.party.Length + k;
+                int i = fighters.Length - encounter.Enemies.Length + k;
                 Transform old = fighters[i].transform;
                 fighters[i] = Stand(encounter.Enemies[k], old.position, old.rotation, old.parent);
                 old.gameObject.SetActive(false);
@@ -146,32 +146,36 @@ namespace Game.Runtime
         }
 
         /// <summary>
-        /// Hired soldiers and the enemies they draw line up behind the scene's own fighters, and the camera steps back
-        /// until both ends of the line fit.
+        /// Hired soldiers and the enemies they draw line up behind the scene's Leader Knight and wave, and the camera
+        /// steps back until both ends of the line fit. Party members the scene has but the run does not are taken away.
         /// </summary>
         private void Reinforce(UnitData[] hired)
         {
-            if (hired.Length == 0)
-                return;
             UnitData[] ours = encounter.PartyWith(hired), theirs = encounter.EnemiesAgainst(hired.Length);
-            int p = encounter.party.Length, e = encounter.Enemies.Length;
+            int own = encounter.party.Length, e = encounter.Enemies.Length, p = fighters.Length - e;
+            Vector3 step = fighters[p + 1].transform.position - fighters[p].transform.position;
             var all = new Animator[ours.Length + theirs.Length];
             for (int i = 0; i < ours.Length; i++)
-                all[i] = i < p ? fighters[i] : StandBehind(ours[i], fighters[0].transform, fighters[1].transform, i);
+                all[i] = i < own ? fighters[i] : StandBehind(ours[i], fighters[0].transform, -step, i);
             for (int i = 0; i < theirs.Length; i++)
-                all[ours.Length + i] = i < e ? fighters[p + i] : StandBehind(theirs[i], fighters[p].transform, fighters[p + 1].transform, i);
+                all[ours.Length + i] = i < e ? fighters[p + i] : StandBehind(theirs[i], fighters[p].transform, step, i);
+            for (int i = own; i < p; i++)
+            {
+                fighters[i].gameObject.SetActive(false);
+                Destroy(fighters[i].gameObject);
+            }
             fighters = all;
 
             Transform c = Camera.main.transform;
             var middle = new Vector3(0f, 1f, 0f);
-            float end = Mathf.Abs(all[ours.Length - 1].transform.position.x) + 0.9f;
+            float end = Mathf.Abs(all[all.Length - 1].transform.position.x) + 0.9f; // never fewer enemies than ours
             float seen = (c.position - middle).magnitude * Mathf.Tan(Camera.main.fieldOfView * 0.5f * Mathf.Deg2Rad) * Camera.main.aspect;
             c.position = middle + (c.position - middle) * Mathf.Max(1f, end / seen);
         }
 
-        /// <summary>Place <paramref name="i"/> in a line that starts at <paramref name="first"/> and runs through <paramref name="second"/>.</summary>
-        private static Animator StandBehind(UnitData unit, Transform first, Transform second, int i) =>
-            Stand(unit, first.position + (second.position - first.position) * i, first.rotation, first.parent);
+        /// <summary>Place <paramref name="i"/> in a line that starts at <paramref name="first"/>, one <paramref name="step"/> apart.</summary>
+        private static Animator StandBehind(UnitData unit, Transform first, Vector3 step, int i) =>
+            Stand(unit, first.position + step * i, first.rotation, first.parent);
 
         /// <summary>Cold stone and dark: the clearing dimmed into a cave, the trees lost in the fog.</summary>
         private static void CaveLook()
