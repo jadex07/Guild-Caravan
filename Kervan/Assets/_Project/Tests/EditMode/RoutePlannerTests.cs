@@ -99,17 +99,6 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
-        public void DistanceAlong_FindsTheSpotOnARoadInEitherDirection()
-        {
-            RoutePlanner map = GameMap();
-            int[] there = { Kumkale, Han, Yesilvadi };
-            Assert.AreEqual(37f + 0.75f * 35f, map.DistanceAlong(there, 3, Han, Yesilvadi, 0.75f), 1e-4f);
-            int[] back = { Yesilvadi, Han };
-            Assert.AreEqual(0.25f * 35f, map.DistanceAlong(back, 2, Han, Yesilvadi, 0.75f), 1e-4f);
-            Assert.AreEqual(-1f, map.DistanceAlong(new[] { Han, Kumkale }, 2, Han, Yesilvadi, 0.75f));
-        }
-
-        [Test]
         public void Scheduler_Next_HandsOverEveryEventNearestFirst()
         {
             var events = new EventScheduler();

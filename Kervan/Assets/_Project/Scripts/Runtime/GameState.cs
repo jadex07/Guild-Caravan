@@ -27,6 +27,8 @@ namespace Game.Runtime
         /// <summary>Road events still ahead on the cut trip, nearest first.</summary>
         public RoadEvent[] TripEvents = new RoadEvent[0];
         public float[] TripEventAt = new float[0];
+        /// <summary>Road events already met on the current trip, one bit per <see cref="RoadEvent"/>: a storm can send the caravan back past them.</summary>
+        public int TripMet;
 
         /// <summary>The cave being explored and the room being fought (0 = first); null outside a cave.</summary>
         public CaveData Cave;
@@ -100,6 +102,7 @@ namespace Game.Runtime
             Gold = 100;
             Inn = new InnQueue();
             TripTo = TripNext = null;
+            TripMet = 0;
             StormRoad = -1;
             Formation = null;
             Bag = new GuildMarketBoard(12);
