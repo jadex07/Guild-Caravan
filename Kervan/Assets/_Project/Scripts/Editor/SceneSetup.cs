@@ -19,6 +19,7 @@ namespace Game.Editor
             BuildingPrefabs.BuildAll();
             if (AssetDatabase.FindAssets("t:Prefab", new[] { "Assets/_Project/Prefabs/Units" }).Length == 0)
                 CharacterAssembler.BuildAll();
+            UIThemeBuilder.Build();
             BuildBoot();
             GoblinCave();
             WaysideEvents();

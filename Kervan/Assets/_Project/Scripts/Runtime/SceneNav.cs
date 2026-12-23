@@ -9,39 +9,59 @@ using UnityEngine.UI;
 namespace Game.Runtime
 {
     /// <summary>
-    /// Persistent HUD: a status line, the quest board under it (the inn's line and the carried quest; take the next one
-    /// at the inn), the one navigation button <see cref="SceneFlow"/> asks for, and the menu (Esc), whose screens stack on a
-    /// <see cref="UIScreenStack"/> so Esc / Geri goes back one screen at a time.
+    /// Persistent HUD: gold, wagons and place on a wooden bar, the quest board under it (the inn's line and the carried
+    /// quest; take the next one at the inn), the one navigation button <see cref="SceneFlow"/> asks for, and the menu (Esc),
+    /// whose screens stack on a <see cref="UIScreenStack"/> so Esc / Geri goes back one screen at a time.
     /// </summary>
     public sealed class SceneNav : MonoBehaviour
     {
-        private Text status;
+        private Text goldText, cargoText, cityText;
         private Button button;
-        private GameObject board;
-        private Text boardText;
+        private Image board;
+        private GameObject innLine;
+        private Text innLineTitle;
         private Button takeQuest;
+
+        /// <summary>One quest on the board: what and where, what it pays, and the Blood Moon's limit if it has one.</summary>
+        private sealed class QuestRow
+        {
+            public GameObject Root, Pay, Moon;
+            public Image Icon;
+            public Text Title, Reward, Deadline;
+        }
+
+        private const int QueueShown = 3;
+        private QuestRow carried;
+        private readonly QuestRow[] queue = new QuestRow[QueueShown];
         private readonly UIScreenStack screens = new UIScreenStack();
         private GameObject menuScreen, controlsScreen, marketScreen, boardScreen, marketButton, endScreen, shade, recruitScreen, recruitButton;
-        private Text endText;
+        private Text endTitle, endReason;
+        private Image endArt;
 
         // Guild market table: one row per bag slot shown, sorted by a clicked column.
         private const int MarketRows = 8;
         private readonly Text[] rowName = new Text[MarketRows], rowPrice = new Text[MarketRows], rowWeight = new Text[MarketRows];
-        private readonly GameObject[] rowSell = new GameObject[MarketRows];
+        private readonly GameObject[] marketRow = new GameObject[MarketRows];
         private readonly Text[] headers = new Text[3];
         private static readonly string[] HeaderNames = { "Eşya", "Fiyat", "Ağırlık" };
-        private Text marketFooter, leaderText;
+        private Text marketEmpty, marketLoad, marketValue;
+        private RectTransform marketFill;
+
+        private const int LeaderRows = 5;
+        private readonly GameObject[] leaderRow = new GameObject[LeaderRows];
+        private readonly Text[] leaderRoute = new Text[LeaderRows], leaderGold = new Text[LeaderRows];
+        private GameObject leaderEmpty;
 
         // Soldiers for hire in the city the caravan is in.
         private const int RecruitRows = 3;
-        private readonly Text[] recruitText = new Text[RecruitRows], recruitPrice = new Text[RecruitRows];
+        private readonly GameObject[] recruitRow = new GameObject[RecruitRows];
+        private readonly Text[] recruitName = new Text[RecruitRows], recruitStats = new Text[RecruitRows], recruitNote = new Text[RecruitRows], recruitPrice = new Text[RecruitRows];
         private readonly Button[] recruitHire = new Button[RecruitRows];
-        private Text recruitTitle, recruitFooter;
+        private Text recruitTitle, recruitCount;
         private RecruitData recruits;
         private RecruitData.Offer[] offers = new RecruitData.Offer[0];
         private int sortColumn = 1;
         private bool sortDescending = true;
-        private Font font;
 
         public UIScreenStack Screens => screens;
         private Text buttonText;
@@ -59,35 +79,31 @@ namespace Game.Runtime
 
         private void Awake()
         {
-            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Transform root = UIKit.MakeCanvas("HUD", transform, 0).transform;
+            UITheme look = UIKit.Theme;
+            var topLeft = new Vector2(0f, 1f);
 
-            var canvasGo = new GameObject("HUD", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-            canvasGo.transform.SetParent(transform, false);
-            canvasGo.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
-            var scaler = canvasGo.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1600f, 900f);
+            Transform bar = UIKit.Framed(root, "Status", topLeft, new Vector2(16f, -16f), new Vector2(BoardWidth, 56f), look.bar).transform;
+            UIKit.Icon(bar, look.coin, 18f, -10f, 36f);
+            goldText = UIKit.TextAt(bar, 62f, 0f, 90f, 56f, 24, TextAnchor.MiddleLeft, look.gold, look.bold);
+            UIKit.Icon(bar, look.wagon, 164f, -9f, 38f);
+            cargoText = UIKit.TextAt(bar, 210f, 0f, 50f, 56f, 24, TextAnchor.MiddleLeft, look.cream, look.bold);
+            UIKit.Icon(bar, look.pin, 268f, -10f, 36f);
+            cityText = UIKit.TextAt(bar, 312f, 0f, 200f, 56f, 24, TextAnchor.MiddleLeft, look.cream, look.bold);
 
-            Image statusBg = Panel(canvasGo.transform, "Status", new Vector2(0f, 1f), new Vector2(16f, -16f), new Vector2(BoardWidth, 48f));
-            status = Label(statusBg.transform, font, 22, TextAnchor.MiddleLeft);
+            button = UIKit.MakeButton(root, "NavButton", new Vector2(0.5f, 0f), new Vector2(-210f, 28f), new Vector2(420f, 68f), "", Go, icon: look.pin, fontSize: 26);
+            buttonText = button.GetComponentInChildren<Text>();
 
-            Image buttonBg = Panel(canvasGo.transform, "NavButton", new Vector2(0.5f, 0f), new Vector2(-170f, 32f), new Vector2(340f, 64f));
-            button = buttonBg.gameObject.AddComponent<Button>();
-            button.onClick.AddListener(Go);
-            buttonText = Label(buttonBg.transform, font, 26, TextAnchor.MiddleCenter);
-
-            Image boardBg = Panel(canvasGo.transform, "Quests", new Vector2(0f, 1f), new Vector2(16f, -72f), new Vector2(BoardWidth, 150f));
-            board = boardBg.gameObject;
-            boardText = Label(boardBg.transform, font, 20, TextAnchor.UpperLeft);
-            var brt = (RectTransform)boardText.transform;
-            brt.offsetMin = new Vector2(14f, 6f);
-            brt.offsetMax = new Vector2(-10f, -10f);
-
-            Image takeBg = Panel(boardBg.transform, "TakeQuest", new Vector2(0f, 0f), new Vector2(0f, -54f), new Vector2(200f, 46f));
-            takeBg.color = new Color(0.25f, 0.17f, 0.1f, 0.9f);
-            takeQuest = takeBg.gameObject.AddComponent<Button>();
-            takeQuest.onClick.AddListener(TakeQuest);
-            Label(takeBg.transform, font, 22, TextAnchor.MiddleCenter).text = "Görevi Al";
+            board = UIKit.Framed(root, "Quests", topLeft, new Vector2(16f, -80f), new Vector2(BoardWidth, 66f), look.parchment, 1.9f);
+            carried = MakeQuestRow(board.transform, -16f, look.quest);
+            innLine = new GameObject("InnLine", typeof(RectTransform));
+            innLine.transform.SetParent(board.transform, false);
+            UIKit.Stretch((RectTransform)innLine.transform);
+            UIKit.Line(innLine.transform, 24f, -56f, BoardWidth - 48f);
+            innLineTitle = UIKit.TextAt(innLine.transform, 24f, -62f, 400f, 26f, 18, TextAnchor.MiddleLeft, look.inkMuted, look.bold);
+            for (int i = 0; i < QueueShown; i++)
+                queue[i] = MakeQuestRow(innLine.transform, -90f - i * 36f, look.quest);
+            takeQuest = UIKit.MakeButton(innLine.transform, "TakeQuest", topLeft, new Vector2(24f, -204f), new Vector2(220f, 52f), "Görevi Al", TakeQuest, ButtonLook.Green, look.quest);
 
             MakeMenu();
 
@@ -121,7 +137,7 @@ namespace Game.Runtime
                 if (screens.Top == marketScreen) Back();
                 else OpenMarket();
             }
-            shade.SetActive(screens.Count > 0);
+            shade.SetActive(screens.Count > 0 || GameState.Instance.Ended != null);
 
             GameState state = GameState.Instance;
             if (state.Gold != shownGold || state.CurrentCity != shownCity || state.Cargo != shownCargo)
@@ -129,7 +145,9 @@ namespace Game.Runtime
                 shownGold = state.Gold;
                 shownCity = state.CurrentCity;
                 shownCargo = state.Cargo;
-                status.text = "  Altın: " + shownGold + "   |   Vagon: " + shownCargo + "   |   Konum: " + shownCity;
+                goldText.text = shownGold.ToString();
+                cargoText.text = shownCargo.ToString();
+                cityText.text = SceneNames.Shown(shownCity);
                 navDirty = true;
             }
 
@@ -201,33 +219,44 @@ namespace Game.Runtime
         {
             GameState state = GameState.Instance;
             bool full = state.Hired.Length >= GameState.MaxHired;
-            recruitTitle.text = "Asker Al — " + state.CurrentCity;
+            UITheme look = UIKit.Theme;
+            recruitTitle.text = "Asker Al — " + SceneNames.Shown(state.CurrentCity);
             for (int i = 0; i < RecruitRows; i++)
             {
                 bool has = i < offers.Length;
-                recruitText[i].text = has ? Describe(offers[i].unit) : "";
-                recruitPrice[i].text = has ? offers[i].price + " altın" : "";
-                recruitHire[i].gameObject.SetActive(has);
-                recruitHire[i].interactable = has && !full && state.Gold >= offers[i].price;
+                recruitRow[i].SetActive(has);
+                if (!has)
+                    continue;
+                UnitData u = offers[i].unit;
+                bool rich = state.Gold >= offers[i].price;
+                recruitName[i].text = u.displayName;
+                recruitStats[i].text = "Can " + u.hp + "   ·   Güç " + u.power + "   ·   Hız " + u.speed;
+                recruitNote[i].text = Describe(u);
+                recruitPrice[i].text = offers[i].price.ToString();
+                recruitPrice[i].color = rich ? look.ink : look.danger;
+                recruitHire[i].interactable = !full && rich;
             }
-            recruitFooter.text = "Asker: " + state.Hired.Length + " / " + GameState.MaxHired + (full ? "  (parti dolu)" : "") + "     Altın: " + state.Gold
-                + "\n<size=20>Her askerle düşmanlar da bir kişi artar; zafer " + EncounterData.RewardPerSoldier + " altın fazla kazandırır.</size>";
+            ((RectTransform)recruitScreen.transform).sizeDelta = new Vector2(RecruitWidth, 268f + offers.Length * 116f);
+            recruitCount.text = "Asker: " + state.Hired.Length + " / " + GameState.MaxHired + (full ? "  (parti dolu)" : "") + "     Altın: " + state.Gold;
         }
 
-        private static string Describe(UnitData u) => u.displayName + "   <size=20>Can " + u.hp + " · Güç " + u.power + " · Hız " + u.speed + "\n"
-            + (u.reach == Reach.Melee ? "Yakın dövüş: yalnız en öndeyken vurur" : "Menzilli: her sıradan vurur")
-            + (u.special == Move.Defend ? " · Savunabilir" : u.special == Move.Spell ? " · Büyüsü tüm düşmanlara vurur" : "") + "</size>";
+        private static string Describe(UnitData u) => (u.reach == Reach.Melee ? "Yakın dövüş: yalnız en öndeyken vurur" : "Menzilli: her sıradan vurur")
+            + (u.special == Move.Defend ? " · Savunabilir" : u.special == Move.Spell ? " · Büyüsü tüm düşmanlara vurur" : "");
 
         public void OpenLeaderboard()
         {
-            var top = new RunRecord[5];
+            var top = new RunRecord[LeaderRows];
             int n = GameState.Instance.Runs.Top(top);
-            string text = "Liderlik Tablosu — en kazançlı 5 yolculuk\n";
-            for (int i = 0; i < n; i++)
-                text += "\n" + (i + 1) + ".  " + top[i].Route + "   " + (top[i].Gold >= 0 ? "+" : "") + top[i].Gold + " altın";
-            if (n == 0)
-                text += "\n(henüz teslim edilen görev yok)";
-            leaderText.text = text;
+            for (int i = 0; i < LeaderRows; i++)
+            {
+                leaderRow[i].SetActive(i < n);
+                if (i >= n)
+                    continue;
+                leaderRoute[i].text = SceneNames.Shown(top[i].Route);
+                leaderGold[i].text = (top[i].Gold >= 0 ? "+" : "") + top[i].Gold;
+                leaderGold[i].color = top[i].Gold >= 0 ? UIKit.Theme.good : UIKit.Theme.danger;
+            }
+            leaderEmpty.SetActive(n == 0);
             Open(boardScreen);
         }
 
@@ -261,20 +290,27 @@ namespace Game.Runtime
             for (int i = 0; i < MarketRows; i++)
             {
                 bool has = i < bag.Count;
-                rowName[i].text = has ? bag[i].Name : "";
-                rowPrice[i].text = has ? bag[i].Price + " altın" : "";
-                rowWeight[i].text = has ? bag[i].Weight.ToString() : "";
-                rowSell[i].SetActive(has);
+                marketRow[i].SetActive(has);
+                if (!has)
+                    continue;
+                rowName[i].text = bag[i].Name;
+                rowPrice[i].text = bag[i].Price.ToString();
+                rowWeight[i].text = bag[i].Weight.ToString();
             }
-            marketFooter.text = bag.Count == 0 ? "Çanta boş — pusuları yenince ganimet düşer."
-                : "Yük: " + bag.Weight + " / " + bag.Capacity + "     Toplam değer: " + bag.Value + " altın";
+            marketEmpty.gameObject.SetActive(bag.Count == 0);
+            marketLoad.text = "Yük: " + bag.Weight + " / " + bag.Capacity;
+            marketFill.anchorMax = new Vector2(Mathf.Clamp01((float)bag.Weight / bag.Capacity), 1f);
+            marketValue.text = "Toplam değer: " + bag.Value + " altın";
         }
 
         /// <summary>The run is over: shows why, with a button for a new run.</summary>
-        public void ShowEnd(string title, string reason)
+        public void ShowEnd(string title, string reason, bool won)
         {
             screens.Clear();
-            endText.text = title + "\n\n<size=26>" + reason + "</size>";
+            endTitle.text = title;
+            endTitle.color = won ? UIKit.Theme.good : UIKit.Theme.danger;
+            endReason.text = reason;
+            endArt.sprite = won ? UIKit.Theme.victory : UIKit.Theme.defeat;
             endScreen.SetActive(true);
             navDirty = true;
         }
@@ -286,145 +322,203 @@ namespace Game.Runtime
 
         private void MakeMenu()
         {
-            var canvasGo = new GameObject("Menu", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-            canvasGo.transform.SetParent(transform, false);
-            canvasGo.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
-            canvasGo.GetComponent<Canvas>().sortingOrder = 10;
-            var scaler = canvasGo.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1600f, 900f);
-            Transform root = canvasGo.transform;
+            Transform root = UIKit.MakeCanvas("Menu", transform, 10).transform;
+            UITheme look = UIKit.Theme;
+            var topRight = new Vector2(1f, 1f);
 
-            MenuButton(root, new Vector2(1f, 1f), new Vector2(-196f, -16f), new Vector2(180f, 48f), "Menü (Esc)", OpenMenu);
-            marketButton = MenuButton(root, new Vector2(1f, 1f), new Vector2(-452f, -16f), new Vector2(240f, 48f), "Lonca Pazarı (Tab)", OpenMarket);
-
-            recruitButton = MenuButton(root, new Vector2(1f, 1f), new Vector2(-648f, -16f), new Vector2(180f, 48f), "Asker Al", OpenRecruits);
+            UIKit.MakeButton(root, "MenuButton", topRight, new Vector2(-196f, -16f), new Vector2(180f, 54f), "Menü (Esc)", OpenMenu);
+            marketButton = UIKit.MakeButton(root, "MarketButton", topRight, new Vector2(-490f, -16f), new Vector2(284f, 54f), "Lonca Pazarı (Tab)", OpenMarket, icon: look.coin).gameObject;
+            recruitButton = UIKit.MakeButton(root, "RecruitButton", topRight, new Vector2(-690f, -16f), new Vector2(190f, 54f), "Asker Al", OpenRecruits, icon: look.helmet).gameObject;
 
             // Behind the open screen, over everything else: clicks do not reach the game.
-            Image shadeBg = Panel(root, "Shade", Vector2.zero, Vector2.zero, Vector2.zero);
-            shadeBg.rectTransform.anchorMax = Vector2.one;
-            shadeBg.color = new Color(0f, 0f, 0f, 0.4f);
+            Image shadeBg = UIKit.Panel(root, "Shade", Vector2.zero, Vector2.zero, Vector2.zero, new Color(0f, 0f, 0f, 0.55f));
+            UIKit.Stretch(shadeBg.rectTransform);
             shade = shadeBg.gameObject;
             shade.SetActive(false);
 
-            menuScreen = Panel(root, "MenuScreen", new Vector2(0.5f, 0.5f), new Vector2(-200f, 0f), new Vector2(400f, 300f)).gameObject;
-            menuScreen.GetComponent<Image>().color = new Color(0.08f, 0.06f, 0.05f, 0.92f);
-            Text title = Label(menuScreen.transform, font, 34, TextAnchor.UpperCenter);
-            ((RectTransform)title.transform).offsetMax = new Vector2(0f, -24f);
-            title.text = "Menü";
-            MenuButton(menuScreen.transform, new Vector2(0.5f, 0.5f), new Vector2(-140f, 60f), new Vector2(280f, 56f), "Kontroller", OpenControls);
-            MenuButton(menuScreen.transform, new Vector2(0.5f, 0.5f), new Vector2(-140f, -10f), new Vector2(280f, 56f), "Liderlik Tablosu", OpenLeaderboard);
-            MenuButton(menuScreen.transform, new Vector2(0.5f, 0.5f), new Vector2(-140f, -80f), new Vector2(280f, 56f), "Devam", screens.Clear);
-            menuScreen.SetActive(false);
+            menuScreen = UIKit.Screen(root, "MenuScreen", new Vector2(460f, 420f), "Menü");
+            var middle = new Vector2(0.5f, 1f);
+            UIKit.MakeButton(menuScreen.transform, "Controls", middle, new Vector2(-150f, -126f), new Vector2(300f, 64f), "Kontroller", OpenControls, icon: look.quest, fontSize: 24);
+            UIKit.MakeButton(menuScreen.transform, "Leaderboard", middle, new Vector2(-150f, -206f), new Vector2(300f, 64f), "Liderlik Tablosu", OpenLeaderboard, icon: look.crown, fontSize: 24);
+            UIKit.MakeButton(menuScreen.transform, "Resume", middle, new Vector2(-150f, -298f), new Vector2(300f, 64f), "Devam", screens.Clear, ButtonLook.Green, fontSize: 24);
 
-            controlsScreen = Panel(root, "ControlsScreen", new Vector2(0.5f, 0.5f), new Vector2(-460f, 0f), new Vector2(920f, 590f)).gameObject;
-            controlsScreen.GetComponent<Image>().color = new Color(0.08f, 0.06f, 0.05f, 0.92f);
-            Text help = Label(controlsScreen.transform, font, 24, TextAnchor.UpperLeft);
-            var hrt = (RectTransform)help.transform;
-            hrt.offsetMin = new Vector2(30f, 90f);
-            hrt.offsetMax = new Vector2(-30f, -26f);
-            help.text = "Kontroller\n\n"
-                + "Harita: bir şehre tıkla, kervan yola çıkar. Yolda pusu: Kaç ya da Savaş.\n"
-                + "Han: \"Görevi Al\" sıradaki görevi kervana katar; hedefe varınca altın.\n"
-                + "Kazan: VIP elçiyi Kanlı Ay dolmadan teslim et. Kaybet: Lider Şövalye düşer ya da 3 vagon da gider.\n"
-                + "    Çok duraklı rotada fırtına çıkar ve yol uzar: elçiyi şehir şehir götür.\n"
-                + "Şehir: Tab → Lonca Pazarı; sütun başlığına tıkla sırala, Sat ile ganimeti sat.\n"
-                + "    Asker Al → partiyi büyüt (en fazla " + GameState.MaxHired + " asker); düşmanlar da çoğalır.\n"
-                + "Diziliş: dosta tıkla seç · Q arkasından böl, öne al · R ters çevir ·\n"
-                + "    başka dosta tıkla yer değiştir · Otomatik Diz · Ctrl+Z geri al · Ctrl+Y yinele\n"
-                + "Savaş: düşmana tıkla saldır · yanındaki dosta tıkla yer değiştir ·\n"
-                + "    Zaman Rünü son hamleyi geri sarar\n"
-                + "Esc: menü / bir önceki ekran";
-            MenuButton(controlsScreen.transform, new Vector2(0.5f, 0f), new Vector2(-120f, 24f), new Vector2(240f, 56f), "Geri", () => Back());
-            controlsScreen.SetActive(false);
+            MakeControls(root);
+            MakeLeaderboard(root);
+            MakeEnd(root);
+            MakeMarket(root);
+            MakeRecruits(root);
+        }
 
-            boardScreen = MakeScreen(root, "LeaderboardScreen", new Vector2(820f, 380f));
-            leaderText = Label(boardScreen.transform, font, 26, TextAnchor.UpperLeft);
-            var brt2 = (RectTransform)leaderText.transform;
-            brt2.offsetMin = new Vector2(30f, 90f);
-            brt2.offsetMax = new Vector2(-30f, -26f);
-            MenuButton(boardScreen.transform, new Vector2(0.5f, 0f), new Vector2(-120f, 24f), new Vector2(240f, 56f), "Geri", () => Back());
-            boardScreen.SetActive(false);
+        private void MakeControls(Transform root)
+        {
+            controlsScreen = UIKit.Screen(root, "ControlsScreen", new Vector2(1160f, 730f), "Kontroller");
+            Transform s = controlsScreen.transform;
+            float y = -112f;
+            Group(s, 56f, ref y, "Yolculuk",
+                ("Şehre tıkla", "Kervan yola çıkar", 1),
+                ("Görevi Al", "Handa sıradaki görevi alır; hedefe varınca altın kazandırır", 2),
+                ("Asker Al", "Partiyi büyütür (en fazla " + GameState.MaxHired + " asker); düşmanlar da çoğalır", 2),
+                ("Esc", "Menü ya da bir önceki ekran", 1));
+            Group(s, 56f, ref y, "Kazanmak için",
+                ("Hedef", "VIP elçiyi Kanlı Ay dolmadan teslim et", 2),
+                ("Kaybedersin", "Lider Şövalye düşerse ya da 3 vagon da giderse", 2),
+                ("İpucu", "Çok duraklı rotada fırtına çıkar: elçiyi şehir şehir götür", 2));
+            y = -112f;
+            Group(s, 600f, ref y, "Diziliş",
+                ("Dosta tıkla", "Seçer; başka dosta tıklarsan yer değiştirirler", 2),
+                ("Q", "Seçilinin arkasından böler, öne alır", 1),
+                ("R", "Sırayı ters çevirir", 1),
+                ("Ctrl+Z / Ctrl+Y", "Geri alır / yineler", 1));
+            Group(s, 600f, ref y, "Savaş",
+                ("Düşmana tıkla", "Saldırır", 1),
+                ("Dosta tıkla", "Yanındaki dostla yer değiştirir", 1),
+                ("Z", "Zaman Rünü: son hamleyi geri sarar", 1));
+            Group(s, 600f, ref y, "Lonca Pazarı",
+                ("Tab", "Şehirde pazarı açar", 1),
+                ("Sütun başlığı", "Tabloyu ona göre sıralar", 1));
+            BackButton(s);
+        }
 
-            endScreen = MakeScreen(root, "EndScreen", new Vector2(760f, 320f));
-            endText = Label(endScreen.transform, font, 44, TextAnchor.UpperCenter);
-            var ert = (RectTransform)endText.transform;
-            ert.offsetMin = new Vector2(30f, 100f);
-            ert.offsetMax = new Vector2(-30f, -30f);
-            MenuButton(endScreen.transform, new Vector2(0.5f, 0f), new Vector2(-140f, 28f), new Vector2(280f, 60f), "Yeniden Başla", () => GameState.Instance.NewRun());
-            endScreen.SetActive(false);
+        /// <summary>A heading and its lines: what to press, what it does, and how many lines that takes.</summary>
+        private static void Group(Transform parent, float x, ref float y, string title, params (string key, string what, int lines)[] rows)
+        {
+            UITheme look = UIKit.Theme;
+            UIKit.TextAt(parent, x, y, 480f, 36f, 28, TextAnchor.MiddleLeft, look.danger, look.heading).text = title;
+            y -= 40f;
+            foreach ((string key, string what, int lines) in rows)
+            {
+                float h = lines * 24f;
+                UIKit.TextAt(parent, x, y, 170f, h, 19, TextAnchor.UpperLeft, look.ink, look.bold).text = key;
+                UIKit.TextAt(parent, x + 176f, y, 328f, h, 19, TextAnchor.UpperLeft, look.ink, look.body).text = what;
+                y -= h + 8f;
+            }
+            y -= 12f;
+        }
 
-            marketScreen = MakeScreen(root, "MarketScreen", new Vector2(900f, 620f));
-            Text mtitle = Label(marketScreen.transform, font, 34, TextAnchor.UpperCenter);
-            ((RectTransform)mtitle.transform).offsetMax = new Vector2(0f, -18f);
-            mtitle.text = "Lonca Pazarı";
-            float[] colX = { 40f, 470f, 640f };
-            float[] colW = { 420f, 160f, 120f };
+        private void MakeLeaderboard(Transform root)
+        {
+            boardScreen = UIKit.Screen(root, "LeaderboardScreen", new Vector2(900f, 540f), "En Kazançlı Yolculuklar");
+            UITheme look = UIKit.Theme;
+            for (int i = 0; i < LeaderRows; i++)
+            {
+                Transform row = Row(boardScreen.transform, 50f, -114f - i * 62f, 800f, 56f, i);
+                leaderRow[i] = row.gameObject;
+                if (i == 0) UIKit.Icon(row, look.crown, 12f, -10f, 36f);
+                else UIKit.TextAt(row, 0f, 0f, 60f, 56f, 24, TextAnchor.MiddleCenter, look.inkMuted, look.bold).text = (i + 1).ToString();
+                leaderRoute[i] = UIKit.TextAt(row, 64f, 0f, 560f, 56f, 22, TextAnchor.MiddleLeft, look.ink, look.body);
+                UIKit.Icon(row, look.coin, 640f, -10f, 36f);
+                leaderGold[i] = UIKit.TextAt(row, 684f, 0f, 110f, 56f, 24, TextAnchor.MiddleLeft, look.good, look.bold);
+            }
+            Text empty = UIKit.TextAt(boardScreen.transform, 50f, -200f, 800f, 60f, 24, TextAnchor.MiddleCenter, look.inkMuted, look.body);
+            empty.text = "Henüz teslim edilen görev yok.";
+            leaderEmpty = empty.gameObject;
+            BackButton(boardScreen.transform);
+        }
+
+        private void MakeEnd(Transform root)
+        {
+            endScreen = UIKit.Screen(root, "EndScreen", new Vector2(1080f, 610f));
+            UITheme look = UIKit.Theme;
+            endArt = UIKit.Icon(endScreen.transform, look.defeat, 62f, -60f, 100f);
+            endArt.rectTransform.sizeDelta = new Vector2(413f, 490f);
+            endTitle = UIKit.TextAt(endScreen.transform, 500f, -96f, 520f, 90f, 68, TextAnchor.MiddleCenter, look.danger, look.heading);
+            UIKit.Line(endScreen.transform, 560f, -200f, 400f);
+            endReason = UIKit.TextAt(endScreen.transform, 520f, -224f, 480f, 180f, 26, TextAnchor.UpperCenter, look.ink, look.body);
+            UIKit.MakeButton(endScreen.transform, "Restart", new Vector2(0f, 0f), new Vector2(610f, 74f), new Vector2(300f, 72f), "Yeniden Başla", () => GameState.Instance.NewRun(), ButtonLook.Green, fontSize: 26);
+        }
+
+        private void MakeMarket(Transform root)
+        {
+            marketScreen = UIKit.Screen(root, "MarketScreen", new Vector2(960f, 740f), "Lonca Pazarı");
+            Transform s = marketScreen.transform;
+            UITheme look = UIKit.Theme;
+            float[] colX = { 50f, 490f, 670f };
+            float[] colW = { 432f, 172f, 130f };
             for (int c = 0; c < 3; c++)
             {
                 int column = c;
-                MenuButton(marketScreen.transform, new Vector2(0f, 1f), new Vector2(colX[c] - 10f, -70f), new Vector2(colW[c], 44f), HeaderNames[c], () => SortMarket(column));
-                headers[c] = marketScreen.transform.GetChild(marketScreen.transform.childCount - 1).GetComponentInChildren<Text>();
-                headers[c].alignment = TextAnchor.MiddleLeft;
-                ((RectTransform)headers[c].transform).offsetMin = new Vector2(12f, 0f);
+                Image head = UIKit.Band(s, colX[c], -112f, colW[c], 44f, 0.38f);
+                Button b = head.gameObject.AddComponent<Button>();
+                UIKit.Tint(b);
+                b.onClick.AddListener(() => SortMarket(column));
+                headers[c] = UIKit.Label(head.transform, 22, TextAnchor.MiddleLeft, look.ink, look.bold);
+                ((RectTransform)headers[c].transform).offsetMin = new Vector2(14f, 0f);
             }
             for (int i = 0; i < MarketRows; i++)
             {
-                float y = -130f - i * 50f;
-                rowName[i] = Cell(marketScreen.transform, colX[0], y, colW[0]);
-                rowPrice[i] = Cell(marketScreen.transform, colX[1], y, colW[1]);
-                rowWeight[i] = Cell(marketScreen.transform, colX[2], y, colW[2]);
-                int row = i;
-                rowSell[i] = MenuButton(marketScreen.transform, new Vector2(0f, 1f), new Vector2(770f, y), new Vector2(100f, 42f), "Sat", () => Sell(row));
+                Transform row = Row(s, 50f, -162f - i * 52f, 860f, 50f, i);
+                marketRow[i] = row.gameObject;
+                rowName[i] = UIKit.TextAt(row, 14f, 0f, 410f, 50f, 22, TextAnchor.MiddleLeft, look.ink, look.body);
+                UIKit.Icon(row, look.coin, 452f, -9f, 32f);
+                rowPrice[i] = UIKit.TextAt(row, 492f, 0f, 110f, 50f, 22, TextAnchor.MiddleLeft, look.ink, look.bold);
+                UIKit.Icon(row, look.weight, 632f, -9f, 32f);
+                rowWeight[i] = UIKit.TextAt(row, 672f, 0f, 70f, 50f, 22, TextAnchor.MiddleLeft, look.ink, look.bold);
+                int at = i;
+                UIKit.MakeButton(row, "Sell", new Vector2(0f, 1f), new Vector2(752f, -3f), new Vector2(104f, 44f), "Sat", () => Sell(at), ButtonLook.Green, fontSize: 20);
             }
-            marketFooter = Label(marketScreen.transform, font, 24, TextAnchor.LowerLeft);
-            var frt = (RectTransform)marketFooter.transform;
-            frt.offsetMin = new Vector2(40f, 40f);
-            frt.offsetMax = new Vector2(-300f, 0f);
-            MenuButton(marketScreen.transform, new Vector2(1f, 0f), new Vector2(-270f, 24f), new Vector2(240f, 56f), "Geri", () => Back());
-            marketScreen.SetActive(false);
+            marketEmpty = UIKit.TextAt(s, 50f, -300f, 860f, 60f, 24, TextAnchor.MiddleCenter, look.inkMuted, look.body);
+            marketEmpty.text = "Çanta boş — pusuları yenince ganimet düşer.";
 
-            recruitScreen = MakeScreen(root, "RecruitScreen", new Vector2(900f, 470f));
-            recruitTitle = Label(recruitScreen.transform, font, 34, TextAnchor.UpperCenter);
-            ((RectTransform)recruitTitle.transform).offsetMax = new Vector2(0f, -18f);
+            UIKit.Line(s, 56f, -590f, 848f);
+            UIKit.Icon(s, look.weight, 58f, -612f, 40f);
+            marketLoad = UIKit.TextAt(s, 108f, -604f, 170f, 30f, 22, TextAnchor.MiddleLeft, look.ink, look.bold);
+            Image track = UIKit.Panel(s, "Load", new Vector2(0f, 1f), new Vector2(108f, -640f), new Vector2(220f, 14f), look.ink);
+            Image fill = UIKit.Panel(track.transform, "Fill", Vector2.zero, Vector2.zero, Vector2.zero, look.gold);
+            marketFill = fill.rectTransform;
+            UIKit.Stretch(marketFill);
+            marketValue = UIKit.TextAt(s, 356f, -612f, 330f, 40f, 22, TextAnchor.MiddleLeft, look.ink, look.bold);
+            BackButton(s, new Vector2(1f, 0f), -260f);
+        }
+
+        private const float RecruitWidth = 960f;
+
+        private void MakeRecruits(Transform root)
+        {
+            recruitScreen = UIKit.Screen(root, "RecruitScreen", new Vector2(RecruitWidth, 500f), "Asker Al");
+            Transform s = recruitScreen.transform;
+            UITheme look = UIKit.Theme;
+            recruitTitle = s.GetComponentInChildren<Text>(true);
             for (int i = 0; i < RecruitRows; i++)
             {
-                float y = -80f - i * 84f;
-                recruitText[i] = Cell(recruitScreen.transform, 40f, y, 560f, 70f);
-                recruitPrice[i] = Cell(recruitScreen.transform, 610f, y, 130f, 70f);
-                int row = i;
-                recruitHire[i] = MenuButton(recruitScreen.transform, new Vector2(0f, 1f), new Vector2(760f, y - 11f), new Vector2(110f, 48f), "Al", () => Hire(row)).GetComponent<Button>();
+                Transform row = Row(s, 50f, -114f - i * 116f, 860f, 108f, 0);
+                recruitRow[i] = row.gameObject;
+                UIKit.Icon(row, look.helmet, 16f, -18f, 72f);
+                recruitName[i] = UIKit.TextAt(row, 106f, -8f, 480f, 36f, 30, TextAnchor.MiddleLeft, look.ink, look.heading);
+                recruitStats[i] = UIKit.TextAt(row, 106f, -46f, 480f, 26f, 20, TextAnchor.MiddleLeft, look.ink, look.bold);
+                recruitNote[i] = UIKit.TextAt(row, 106f, -73f, 510f, 26f, 18, TextAnchor.MiddleLeft, look.inkMuted, look.body);
+                UIKit.Icon(row, look.coin, 624f, -34f, 40f);
+                recruitPrice[i] = UIKit.TextAt(row, 670f, -30f, 60f, 48f, 26, TextAnchor.MiddleLeft, look.ink, look.bold);
+                int at = i;
+                recruitHire[i] = UIKit.MakeButton(row, "Hire", new Vector2(0f, 1f), new Vector2(734f, -26f), new Vector2(112f, 56f), "Al", () => Hire(at), ButtonLook.Green, fontSize: 24);
             }
-            recruitFooter = Label(recruitScreen.transform, font, 24, TextAnchor.LowerLeft);
-            var rrt = (RectTransform)recruitFooter.transform;
-            rrt.offsetMin = new Vector2(40f, 90f);
-            MenuButton(recruitScreen.transform, new Vector2(1f, 0f), new Vector2(-270f, 24f), new Vector2(240f, 56f), "Geri", () => Back());
-            recruitScreen.SetActive(false);
+            // The screen's height follows the number of offers, so the footer hangs on the bottom.
+            var bottomLeft = new Vector2(0f, 0f);
+            recruitCount = Footer(s, bottomLeft, 92f, 22, look.ink, look.bold);
+            Footer(s, bottomLeft, 50f, 18, look.inkMuted, look.body).text = "Her askerle düşmanlar da bir kişi artar;\nzafer " + EncounterData.RewardPerSoldier + " altın fazla kazandırır.";
+            BackButton(s, new Vector2(1f, 0f), -260f);
         }
 
-        private GameObject MakeScreen(Transform root, string name, Vector2 size)
+        private static Text Footer(Transform parent, Vector2 corner, float y, int size, Color color, Font font)
         {
-            GameObject go = Panel(root, name, new Vector2(0.5f, 0.5f), new Vector2(-size.x / 2f, 0f), size).gameObject;
-            go.GetComponent<Image>().color = new Color(0.08f, 0.06f, 0.05f, 0.94f);
-            return go;
-        }
-
-        private Text Cell(Transform parent, float x, float y, float width, float height = 42f)
-        {
-            Image bg = Panel(parent, "Cell", new Vector2(0f, 1f), new Vector2(x, y), new Vector2(width, height));
-            bg.color = new Color(0f, 0f, 0f, 0f);
-            Text t = Label(bg.transform, font, 24, TextAnchor.MiddleLeft);
+            Text t = UIKit.TextAt(parent, 0f, 0f, 600f, 40f, size, TextAnchor.LowerLeft, color, font);
+            var rt = (RectTransform)t.transform;
+            rt.anchorMin = rt.anchorMax = rt.pivot = corner;
+            rt.anchoredPosition = new Vector2(58f, y);
             return t;
         }
 
-        private GameObject MenuButton(Transform parent, Vector2 anchor, Vector2 pos, Vector2 size, string text, UnityEngine.Events.UnityAction onClick)
+        /// <summary>A table row: an empty box with every other one shaded.</summary>
+        private static Transform Row(Transform parent, float x, float y, float width, float height, int index)
         {
-            Image bg = Panel(parent, text, anchor, pos, size);
-            bg.color = new Color(0.25f, 0.17f, 0.1f, 0.95f);
-            bg.gameObject.AddComponent<Button>().onClick.AddListener(onClick);
-            Label(bg.transform, font, 24, TextAnchor.MiddleCenter).text = text;
-            return bg.gameObject;
+            Image band = UIKit.Band(parent, x, y, width, height, index % 2 == 0 ? 0.14f : 0f);
+            band.raycastTarget = false;
+            return band.transform;
         }
+
+        private void BackButton(Transform screen) => BackButton(screen, new Vector2(0.5f, 0f), -110f);
+
+        private void BackButton(Transform screen, Vector2 anchor, float x) =>
+            UIKit.MakeButton(screen, "Back", anchor, new Vector2(x, 46f), new Vector2(220f, 60f), "Geri", () => Back(), fontSize: 24);
 
         /// <summary>Inn: the caravan takes the quest at the front of the line. Public so tests can press it.</summary>
         public void TakeQuest() => GameState.Instance.TakeQuest();
@@ -433,57 +527,61 @@ namespace Game.Runtime
         {
             shownQueued = inn.Count;
             shownActive = inn.Active;
-            board.SetActive(sceneName != SceneNames.Battle && sceneName != SceneNames.Boot);
-            bool atInn = sceneName == SceneNames.Inn;
-            takeQuest.gameObject.SetActive(atInn && inn.Active == null && inn.Count > 0);
-
-            string text = "Görev: " + (inn.Active == null ? "yok" : Describe(inn.Active));
+            board.gameObject.SetActive(sceneName != SceneNames.Battle && sceneName != SceneNames.Boot);
+            bool atInn = sceneName == SceneNames.Inn, free = inn.Active == null;
+            Fill(carried, inn.Active, atInn ? "Görev yok — sıradakini al" : "Görev yok — handan al");
+            innLine.SetActive(atInn);
+            takeQuest.gameObject.SetActive(free && inn.Count > 0);
             if (atInn)
             {
-                text += "\nHanda sırada bekleyenler:";
-                for (int i = 0; i < inn.Count && i < 3; i++)
-                    text += "\n  " + (i + 1) + ". " + Describe(inn[i]);
-                if (inn.Count == 0)
-                    text += "\n  (kimse yok)";
+                innLineTitle.text = inn.Count > 0 ? "Handa sırada bekleyenler" : "Handa bekleyen yok";
+                for (int i = 0; i < QueueShown; i++)
+                {
+                    queue[i].Root.SetActive(i < inn.Count);
+                    if (i < inn.Count)
+                        Fill(queue[i], inn[i], null);
+                }
             }
-            boardText.text = text;
-            ((RectTransform)board.transform).sizeDelta = new Vector2(BoardWidth, atInn ? 150f : 44f);
+            board.rectTransform.sizeDelta = new Vector2(BoardWidth, !atInn ? 66f : free ? 274f : 214f);
         }
 
-        private static string Describe(Quest q) => (q.Vip ? "[VIP] " : "") + q.Title + " → " + q.Destination + "  (+" + q.Reward + " altın"
-            + (q.Deadline > 0 ? ", Kanlı Ay: " + q.Deadline + " birim" : "") + ")";
-
-        // Wide enough for the VIP line with its Blood Moon note on one line.
-        private const float BoardWidth = 690f;
-
-        internal static Image Panel(Transform parent, string name, Vector2 anchor, Vector2 pos, Vector2 size)
+        private static void Fill(QuestRow row, Quest quest, string none)
         {
-            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
-            go.transform.SetParent(parent, false);
-            var rt = (RectTransform)go.transform;
-            rt.anchorMin = rt.anchorMax = anchor;
-            rt.pivot = new Vector2(0f, anchor.y);
-            rt.anchoredPosition = pos;
-            rt.sizeDelta = size;
-            Image img = go.GetComponent<Image>();
-            img.color = new Color(0.08f, 0.06f, 0.05f, 0.85f);
-            return img;
+            UITheme look = UIKit.Theme;
+            bool has = quest != null, timed = has && quest.Deadline > 0;
+            row.Title.text = has ? quest.Title + " → " + SceneNames.Shown(quest.Destination) : none;
+            row.Title.color = has ? look.ink : look.inkMuted;
+            row.Icon.sprite = has && quest.Vip ? look.crown : look.quest;
+            row.Pay.SetActive(has);
+            row.Moon.SetActive(timed);
+            if (has) row.Reward.text = "+" + quest.Reward;
+            if (timed) row.Deadline.text = quest.Deadline.ToString();
         }
 
-        internal static Text Label(Transform parent, Font font, int size, TextAnchor align)
+        private static QuestRow MakeQuestRow(Transform parent, float y, Sprite icon)
         {
-            var go = new GameObject("Text", typeof(RectTransform), typeof(Text));
-            go.transform.SetParent(parent, false);
-            var rt = (RectTransform)go.transform;
-            rt.anchorMin = Vector2.zero;
-            rt.anchorMax = Vector2.one;
-            rt.offsetMin = rt.offsetMax = Vector2.zero;
-            Text t = go.GetComponent<Text>();
-            t.font = font;
-            t.fontSize = size;
-            t.alignment = align;
-            t.color = new Color(0.96f, 0.9f, 0.78f);
-            return t;
+            UITheme look = UIKit.Theme;
+            Transform row = Row(parent, 16f, y, BoardWidth - 32f, 34f, 1);
+            return new QuestRow
+            {
+                Root = row.gameObject,
+                Icon = UIKit.Icon(row, icon, 6f, -2f, 30f),
+                Title = UIKit.TextAt(row, 44f, 0f, 300f, 34f, 20, TextAnchor.MiddleLeft, look.ink, look.body),
+                Moon = Tag(row, look.moon, 330f, look.danger, out Text deadline),
+                Deadline = deadline,
+                Pay = Tag(row, look.coin, 410f, look.ink, out Text reward),
+                Reward = reward
+            };
         }
+
+        /// <summary>A small icon with a number next to it.</summary>
+        private static GameObject Tag(Transform parent, Sprite icon, float x, Color color, out Text number)
+        {
+            Image img = UIKit.Icon(parent, icon, x, -3f, 28f);
+            number = UIKit.TextAt(img.transform, 33f, 0f, 60f, 28f, 20, TextAnchor.MiddleLeft, color, UIKit.Theme.bold);
+            return img.gameObject;
+        }
+
+        private const float BoardWidth = 520f;
     }
 }

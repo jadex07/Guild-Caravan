@@ -89,6 +89,7 @@ namespace Game.Tests.PlayMode
             yield return Snap("1_inn");
 
             Nav.OpenMenu();
+            yield return Snap("1a_menu");
             Nav.OpenControls();
             Assert.AreEqual(2, Nav.Screens.Count);
             yield return Snap("1b_menu_controls");

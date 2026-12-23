@@ -58,6 +58,11 @@
 * **Görsel Stil:** Unity 6 **URP** üzerinde **3D izometrik, stilize düşük-orta poligon** karanlık fantastik (*dark fantasy*) görsel dil. Sıcak fener ışıklı köy ve hanlar, eski parşömen havasında dünya haritası ve üzerinde ilerleyen kervan ikonu, soğuk taş mağaralar, Zaman Rünü kullanılırken mavi-mor ekran kenarı (vinyet) efekti ve her birimin rolünü (lider, savaşçı, yük vagonu, VIP) tek bakışta okutan net siluet ve renk kodlaması.
 * **İşitsel Stil:** Yolculuk gerilimini hissettiren ritmik orta çağ/perküsyon tabanlı arka plan müziği; metal zırh ve ahşap vagon tekerleği sesleri, zincir kopma/birleşme mekanik tıkları, Zaman Rünü kullanımında **tersine akan (*reverse swoosh*)** ses efekti ve Kanlı Ay/VIP olaylarında belirgin borazan/çan uyarıları.
 
+### Arayüz görselleri ve yazı tipleri
+- Paneller, düğmeler, simgeler ve zafer/yenilgi resimleri **yapay zekâ (Google Flow)** ile üretildi, sonra kesilip düzenlendi (`Assets/_Project/Art/UI/Sprites`).
+- Yazı tipleri: **EB Garamond** (başlık) ve **Inter** (metin), SIL Open Font License 1.1; lisans dosyaları `Assets/_Project/Art/UI/Fonts` içinde.
+- Renkler, yazı tipleri ve görseller tek bir ScriptableObject'te durur: `Resources/UITheme.asset`.
+
 ---
 
 ## 🚫 Out of Box (Kapsam Dışı Olanlar)

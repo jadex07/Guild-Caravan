@@ -159,14 +159,14 @@ namespace Game.Runtime
         {
             string reason = Verdict.LoseReason(leaderAlive, Cargo, QuestTravelled, Inn.Active != null ? Inn.Active.Deadline : 0);
             if (reason != null)
-                End("Kervan Düştü", reason);
+                End("Kervan Düştü", reason, false);
             return reason != null;
         }
 
-        private void End(string title, string reason)
+        private void End(string title, string reason, bool won)
         {
             Ended = title;
-            GetComponent<SceneNav>().ShowEnd(title, reason);
+            GetComponent<SceneNav>().ShowEnd(title, reason, won);
         }
 
         private void NextArrival()
@@ -187,7 +187,7 @@ namespace Game.Runtime
                 Runs.Add(new RunRecord(SceneNames.HomeCity + " → " + city + "  (" + quest.Title + ")", Gold - GoldAtTakeOff));
                 NextArrival();
                 if (Verdict.Won(quest, Cargo))
-                    End("Zafer!", quest.Title + " " + city + "'ya Lider Şövalye ve " + Cargo + " yük vagonuyla ulaştı.");
+                    End("Zafer!", quest.Title + " " + city + "'ya Lider Şövalye ve " + Cargo + " yük vagonuyla ulaştı.", true);
             }
             return reward;
         }

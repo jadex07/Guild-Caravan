@@ -10,6 +10,9 @@ namespace Game.Runtime
 
         /// <summary>The map city that stands for the inn; arriving there offers the inn instead of a city.</summary>
         public const string HomeCity = "Han";
+
+        /// <summary>City names as the player reads them: the data and scenes keep plain ASCII keys, the screen shows proper Turkish.</summary>
+        public static string Shown(string text) => text?.Replace("Yesilvadi", "Yeşilvadi").Replace("Demirgecit", "Demirgeçit");
     }
 
     /// <summary>Decides which single navigation button the HUD shows. Pure logic so it can be unit tested.</summary>
@@ -39,7 +42,7 @@ namespace Game.Runtime
                     }
                     else
                     {
-                        label = currentCity + " Şehrine Gir";
+                        label = SceneNames.Shown(currentCity) + " Şehrine Gir";
                         target = SceneNames.City;
                     }
                     return true;

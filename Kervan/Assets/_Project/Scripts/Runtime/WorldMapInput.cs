@@ -53,7 +53,8 @@ namespace Game.Runtime
         private readonly EventScheduler events = new EventScheduler();
 
         private GameObject prompt, choices, routePanel;
-        private Text promptText, routeText, leftText, rightText;
+        private Text promptTitle, promptText, routeText, leftText, rightText;
+        private Image promptIcon, rightButton;
         private RoadEvent asking;
         private RoadEventData waysideNow;
         private float noticeUntil;
@@ -290,7 +291,7 @@ namespace Game.Runtime
             lastPos = caravan.transform.position;
             caravan.Go(cities[route[leg]].transform.position);
 
-            routeNote = "Rota: " + Names(route, 0) + "   ·   En kısa yol: " + Mathf.RoundToInt(cost) + " birim   ·   Yol sayısı: en az " + hops;
+            routeNote = "Rota: " + SceneNames.Shown(Names(route, 0)) + "   ·   En kısa yol: " + Mathf.RoundToInt(cost) + " birim   ·   Yol sayısı: en az " + hops;
             routeText.text = routeNote;
             shownLeft = int.MinValue;
             ShowDeadline(GameState.Instance);
@@ -307,7 +308,7 @@ namespace Game.Runtime
             int road = map.RoadBetween(route[leg], route[leg + 1]);
             map.SetWeather(road, StormFactor);
             GameState.Instance.StormRoad = road;
-            string hit = map.City(route[leg]) + "–" + map.City(route[leg + 1]);
+            string hit = SceneNames.Shown(map.City(route[leg]) + "–" + map.City(route[leg + 1]));
             float done = travelled;
             Vector3 going = cities[route[leg]].transform.position;
             Plan(route[leg], destination, done);
@@ -355,11 +356,11 @@ namespace Game.Runtime
             caravan.Paused = true;
             asking = kind;
             if (kind == RoadEvent.Bridge)
-                Ask(e.displayName + ":  geçiş " + e.gold + " altın.\nDolaşırsan yol " + e.delay + " birim uzar.", "Dolaş", "Öde");
+                Ask(UIKit.Theme.coin, e.displayName, "Geçiş " + e.gold + " altın.\nDolaşırsan yol " + e.delay + " birim uzar.", "Dolaş", "Öde", ButtonLook.Green);
             else if (kind == RoadEvent.Wounded)
-                Ask(e.displayName + ":  kervana alırsan yol " + e.delay + " birim uzar,\nşehirde " + e.gold + " altın öder.", "Bırak", "Kervana al");
+                Ask(UIKit.Theme.shield, e.displayName, "Kervana alırsan yol " + e.delay + " birim uzar,\nşehirde " + e.gold + " altın öder.", "Bırak", "Kervana al", ButtonLook.Green);
             else
-                Ask(e.displayName + ":  " + e.loot.displayName + " (değeri " + e.loot.price + ", ağırlık " + e.loot.weight + ")\n" + e.gold + " altına senin.", "Geç", "Takas et");
+                Ask(UIKit.Theme.wagon, e.displayName, e.loot.displayName + " (değeri " + e.loot.price + ", ağırlık " + e.loot.weight + ")\n" + e.gold + " altına senin.", "Geç", "Takas et", ButtonLook.Green);
         }
 
         /// <summary>
@@ -424,11 +425,14 @@ namespace Game.Runtime
                 state.QuestTravelled += road;
         }
 
-        private void Ask(string text, string no, string yes)
+        /// <summary>A question on the road: two answers, the second one coloured by what it leads to.</summary>
+        private void Ask(Sprite icon, string title, string text, string no, string yes, ButtonLook yesLook)
         {
             leftText.text = no;
             rightText.text = yes;
-            Show(text, true);
+            rightButton.sprite = UIKit.Look(yesLook);
+            promptTitle.text = title;
+            Show(icon, text, true);
         }
 
         private void Ambush()
@@ -437,10 +441,8 @@ namespace Game.Runtime
             asking = RoadEvent.Ambush;
             waysideNow = null;
             int loss = FleeLoss();
-            leftText.text = "Kaç";
-            rightText.text = "Savaş";
-            Show("Goblin pususu!  Güçleri " + EnemyPower + ", kervanın " + PartyPower
-                + ".\nKaçarsan " + loss + " altın ve 1 yük vagonu kaybedersin.", true);
+            Ask(UIKit.Theme.swords, "Goblin pususu!", "Güçleri " + EnemyPower + ", kervanın " + PartyPower
+                + ".\nKaçarsan " + loss + " altın ve 1 yük vagonu kaybedersin.", "Kaç", "Savaş", ButtonLook.Red);
         }
 
         /// <summary>Adds the Blood Moon countdown to the route note; rebuilds the text only when the number changes.</summary>
@@ -455,7 +457,7 @@ namespace Game.Runtime
             shownLeft = left;
             // Every trip over more than one road meets a storm a quarter of the way; the detour can miss the deadline.
             string warn = route != null && route.Length > 2 ? "   ·   Uyarı: çok duraklı rotada fırtına çıkar, elçiyi şehir şehir götür" : "";
-            routeText.text = routeNote + "\nKanlı Ay: kalan " + left + " birim" + warn;
+            routeText.text = routeNote + "\n<color=#FFD24D>Kanlı Ay: kalan " + left + " birim</color>" + warn;
         }
 
         private void CaveEntrance()
@@ -463,9 +465,7 @@ namespace Game.Runtime
             caravan.Paused = true;
             asking = RoadEvent.Cave;
             waysideNow = null;
-            leftText.text = "Girme";
-            rightText.text = "Gir";
-            Show("Mağara girişi: " + cave.displayName + " (" + cave.rooms.Length + " oda).\nOda oda savaş; sonunda hazine.", true);
+            Ask(UIKit.Theme.helmet, "Mağara: " + cave.displayName, cave.rooms.Length + " oda. Oda oda savaş;\nsonunda hazine.", "Girme", "Gir", ButtonLook.Red);
         }
 
         /// <summary>Cave choice: go in; the caravan waits on the road and the trip goes on after the cave.</summary>
@@ -568,55 +568,62 @@ namespace Game.Runtime
 
         private void Notice(string text)
         {
-            Show(text, false);
+            Show(UIKit.Theme.quest, text, false);
             noticeUntil = Time.time + 2.5f;
         }
 
-        private void Show(string text, bool ask)
+        /// <summary>A question stands in the middle; a passing note sits higher up, off the caravan.</summary>
+        private void Show(Sprite icon, string text, bool ask)
         {
+            promptIcon.sprite = icon;
             promptText.text = text;
+            promptTitle.gameObject.SetActive(ask);
             choices.SetActive(ask);
-            ((RectTransform)prompt.transform).sizeDelta = new Vector2(660f, ask ? 190f : 76f);
+            var rt = (RectTransform)prompt.transform;
+            rt.sizeDelta = new Vector2(PromptWidth, ask ? 268f : 88f);
+            rt.anchoredPosition = new Vector2(-PromptWidth / 2f, ask ? -40f : 250f);
+            float s = ask ? 84f : 44f;
+            promptIcon.rectTransform.sizeDelta = new Vector2(s, s);
+            promptIcon.rectTransform.anchoredPosition = new Vector2(ask ? 40f : 28f, ask ? -46f : -22f);
+            var trt = (RectTransform)promptText.transform;
+            trt.anchoredPosition = new Vector2(ask ? 150f : 88f, ask ? -82f : 0f);
+            trt.sizeDelta = new Vector2(PromptWidth - (ask ? 190f : 116f), ask ? 70f : 88f);
+            promptText.alignment = ask ? TextAnchor.UpperLeft : TextAnchor.MiddleLeft;
             prompt.SetActive(true);
             noticeUntil = ask ? 0f : noticeUntil;
         }
 
+        private const float PromptWidth = 720f;
+
         private void MakePrompt()
         {
-            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            var canvasGo = new GameObject("AmbushHUD", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-            canvasGo.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
-            canvasGo.GetComponent<Canvas>().sortingOrder = 1;
-            var scaler = canvasGo.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1600f, 900f);
+            UITheme look = UIKit.Theme;
+            Transform root = UIKit.MakeCanvas("AmbushHUD", null, 1).transform;
 
-            MakeCityNames(canvasGo.transform, font);
-            Image panel = SceneNav.Panel(canvasGo.transform, "Prompt", new Vector2(0.5f, 0.5f), new Vector2(-330f, -60f), new Vector2(660f, 190f));
-            prompt = panel.gameObject;
-            promptText = SceneNav.Label(panel.transform, font, 28, TextAnchor.UpperCenter);
-            ((RectTransform)promptText.transform).offsetMax = new Vector2(0f, -22f);
+            MakeCityNames(root);
+            prompt = UIKit.Framed(root, "Prompt", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(PromptWidth, 268f), look.parchment, 1.5f).gameObject;
+            promptIcon = UIKit.Icon(prompt.transform, look.quest, 40f, -46f, 84f);
+            promptTitle = UIKit.TextAt(prompt.transform, 150f, -34f, PromptWidth - 190f, 44f, 34, TextAnchor.MiddleLeft, look.ink, look.heading);
+            promptText = UIKit.TextAt(prompt.transform, 150f, -82f, PromptWidth - 190f, 70f, 23, TextAnchor.UpperLeft, look.ink, look.body);
 
             choices = new GameObject("Choices", typeof(RectTransform));
-            var crt = (RectTransform)choices.transform;
-            crt.SetParent(panel.transform, false);
-            crt.anchorMin = Vector2.zero;
-            crt.anchorMax = Vector2.one;
-            crt.offsetMin = crt.offsetMax = Vector2.zero;
-            leftText = MakeButton(crt, font, -250f, "Kaç", () => { if (WaysideShown) Answer(false); else if (CaveShown) SkipCave(); else Flee(); }).GetComponentInChildren<Text>();
-            Image right = MakeButton(crt, font, 10f, "Savaş", () => { if (WaysideShown) Answer(true); else if (CaveShown) EnterCave(); else Fight(); });
-            right.color = new Color(0.45f, 0.2f, 0.12f, 0.95f);
-            rightText = right.GetComponentInChildren<Text>();
+            choices.transform.SetParent(prompt.transform, false);
+            UIKit.Stretch((RectTransform)choices.transform);
+            var bottom = new Vector2(0.5f, 0f);
+            leftText = UIKit.MakeButton(choices.transform, "No", bottom, new Vector2(-280f, 32f), new Vector2(270f, 64f), "",
+                () => { if (WaysideShown) Answer(false); else if (CaveShown) SkipCave(); else Flee(); }, icon: look.boot, fontSize: 25).GetComponentInChildren<Text>();
+            rightButton = UIKit.MakeButton(choices.transform, "Yes", bottom, new Vector2(10f, 32f), new Vector2(270f, 64f), "",
+                () => { if (WaysideShown) Answer(true); else if (CaveShown) EnterCave(); else Fight(); }, ButtonLook.Red, fontSize: 25).image;
+            rightText = rightButton.GetComponentInChildren<Text>();
             prompt.SetActive(false);
 
-            Image rp = SceneNav.Panel(canvasGo.transform, "Route", new Vector2(0.5f, 0f), new Vector2(-560f, 110f), new Vector2(1120f, 72f));
-            routePanel = rp.gameObject;
-            routeText = SceneNav.Label(rp.transform, font, 22, TextAnchor.MiddleCenter);
+            routePanel = UIKit.Framed(root, "Route", bottom, new Vector2(-580f, 28f), new Vector2(1160f, 78f), look.bar).gameObject;
+            routeText = UIKit.Label(routePanel.transform, 20, TextAnchor.MiddleCenter, look.cream, look.body);
             routePanel.SetActive(false);
         }
 
         /// <summary>Each city's name under it; <see cref="LateUpdate"/> keeps them under their cities as the camera moves.</summary>
-        private void MakeCityNames(Transform canvas, Font font)
+        private void MakeCityNames(Transform canvas)
         {
             if (cam == null)
                 return;
@@ -625,26 +632,13 @@ namespace Game.Runtime
             {
                 City c = cities[i];
                 Vector3 vp = cam.WorldToViewportPoint(c.transform.position);
-                Text t = SceneNav.Label(canvas, font, 24, TextAnchor.MiddleCenter);
-                cityNames[i] = (RectTransform)t.transform;
-                var rt = (RectTransform)t.transform;
-                rt.anchorMin = rt.anchorMax = new Vector2(vp.x, vp.y);
-                rt.sizeDelta = new Vector2(240f, 34f);
-                rt.anchoredPosition = new Vector2(0f, -58f);
-                t.text = c.cityName;
-                t.fontStyle = FontStyle.Bold;
-                t.raycastTarget = false; // clicks go through to the city
-                t.gameObject.AddComponent<Outline>().effectColor = new Color(0f, 0f, 0f, 0.9f);
+                Image sign = UIKit.Framed(canvas, "CityName", new Vector2(vp.x, vp.y), Vector2.zero, new Vector2(170f, 42f), UIKit.Theme.bar, 1.3f);
+                sign.raycastTarget = false; // clicks go through to the city
+                cityNames[i] = sign.rectTransform;
+                cityNames[i].pivot = new Vector2(0.5f, 0.5f);
+                cityNames[i].anchoredPosition = new Vector2(0f, -58f);
+                UIKit.Label(sign.transform, 25, TextAnchor.MiddleCenter, UIKit.Theme.cream, UIKit.Theme.heading).text = SceneNames.Shown(c.cityName);
             }
-        }
-
-        private static Image MakeButton(Transform parent, Font font, float x, string text, UnityEngine.Events.UnityAction onClick)
-        {
-            Image bg = SceneNav.Panel(parent, text, new Vector2(0.5f, 0f), new Vector2(x, 20f), new Vector2(240f, 60f));
-            bg.color = new Color(0.25f, 0.17f, 0.1f, 0.9f);
-            bg.gameObject.AddComponent<Button>().onClick.AddListener(onClick);
-            SceneNav.Label(bg.transform, font, 26, TextAnchor.MiddleCenter).text = text;
-            return bg;
         }
     }
 }

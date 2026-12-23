@@ -21,6 +21,15 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void CityNames_AreShownInTurkish()
+        {
+            Assert.IsTrue(SceneFlow.TryGetAction(SceneNames.WorldMap, "Yesilvadi", false, out string label, out _));
+            Assert.AreEqual("Yeşilvadi Şehrine Gir", label);
+            Assert.AreEqual("Han → Demirgeçit", SceneNames.Shown("Han → Demirgecit"));
+            Assert.AreEqual("Kumkale", SceneNames.Shown("Kumkale"));
+        }
+
+        [Test]
         public void Map_AtHomeCity_OffersTheInn()
         {
             Assert.IsTrue(SceneFlow.TryGetAction(SceneNames.WorldMap, SceneNames.HomeCity, false, out _, out string target));

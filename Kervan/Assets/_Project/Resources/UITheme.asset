@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1aaadbccde5dde24eb411b9fb50351d1, type: 3}
+  m_Name: UITheme
+  m_EditorClassIdentifier: Game.Runtime::Game.Runtime.UITheme
+  heading: {fileID: 12800000, guid: 7d39f46759b4e56499cd7bfbcc300ca9, type: 3}
+  body: {fileID: 12800000, guid: 5722ab3c99e66ab45a93a80162efdad1, type: 3}
+  bold: {fileID: 12800000, guid: 9ab332a63fbc2f04d956b8661b8ee9a4, type: 3}
+  ink: {r: 0.17, g: 0.11, b: 0.07, a: 1}
+  inkMuted: {r: 0.4, g: 0.28, b: 0.18, a: 1}
+  good: {r: 0.18, g: 0.35, b: 0.1, a: 1}
+  danger: {r: 0.6, g: 0.13, b: 0.1, a: 1}
+  cream: {r: 0.98, g: 0.93, b: 0.82, a: 1}
+  gold: {r: 1, g: 0.82, b: 0.3, a: 1}
+  parchment: {fileID: 21300000, guid: 72310445df7f5f14ead4410f07d0875c, type: 3}
+  bar: {fileID: 21300000, guid: f244527ec37fe3540afe03c27dc54c5e, type: 3}
+  buttonWood: {fileID: 21300000, guid: a99fa84bacf57eb48ad72b48d597fb95, type: 3}
+  buttonRed: {fileID: 21300000, guid: 237239be2248e05428fd191a7fa7a12e, type: 3}
+  buttonGreen: {fileID: 21300000, guid: d6a103a99a3c39145b15856b4ed5b4c7, type: 3}
+  coin: {fileID: 21300000, guid: 07b3cc9387fa45d45976107afd4208a9, type: 3}
+  wagon: {fileID: 21300000, guid: a9b4a5422769e9d4db5ed79b1178966a, type: 3}
+  pin: {fileID: 21300000, guid: a4aa3aa2de3ecf443a79273f57f2cf7e, type: 3}
+  quest: {fileID: 21300000, guid: ce56e0300b2d8f041b06896f6e53f981, type: 3}
+  moon: {fileID: 21300000, guid: 499b1ab869b90094a800bd2b608ef1e2, type: 3}
+  rune: {fileID: 21300000, guid: 9093095ba2061bd4297dd5772617d625, type: 3}
+  swords: {fileID: 21300000, guid: d7778e253377f594d8a67c658725cfb2, type: 3}
+  shield: {fileID: 21300000, guid: edd9a877c552ed146b12b36e3c457337, type: 3}
+  boot: {fileID: 21300000, guid: 081d9f3f40f70184188a6c27757d675d, type: 3}
+  weight: {fileID: 21300000, guid: 4eb17f737f2bc474f924d6fb6346c3ce, type: 3}
+  helmet: {fileID: 21300000, guid: cf56e24d64b497046b7b431abd021fb9, type: 3}
+  crown: {fileID: 21300000, guid: e064aba2f6bd42342a959d92a0278ef3, type: 3}
+  victory: {fileID: 21300000, guid: 2cea5f2cf91dd7c4bb51d931a4b72f76, type: 3}
+  defeat: {fileID: 21300000, guid: f1716e63b6248e0489b79155bd2b0f32, type: 3}
