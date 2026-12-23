@@ -28,7 +28,6 @@ namespace Game.Runtime
         public Battle Battle { get; private set; }
         public bool Busy { get; private set; }
 
-        private Font font;
         private Text status;
         private Button special, rune, result, leave;
         private GameObject arrangeButtons;
@@ -36,7 +35,8 @@ namespace Game.Runtime
         private readonly FormationEditHistory edits = new FormationEditHistory();
         private Button undoEdit, redoEdit;
         private string lootNote;
-        private Text specialText, runeText, resultText;
+        private Text specialText, runeText, resultText, resultNote;
+        private Image specialIcon;
         private GameObject resultPanel;
         private readonly List<Transform> bars = new List<Transform>();
         private readonly List<RectTransform> fills = new List<RectTransform>();
@@ -95,7 +95,6 @@ namespace Game.Runtime
                     Battle.Fighters[i].Hp = Mathf.Max(1, carried[i]);
             cam = Camera.main;
             nav = GameState.Instance.GetComponent<SceneNav>();
-            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             shownHp = new int[fighters.Length];
             barHeights = new float[fighters.Length];
             // The scene builder places each side front first, so roster order gives every rank its spot.
@@ -199,7 +198,7 @@ namespace Game.Runtime
 
         private Text MakePopup()
         {
-            Text t = SceneNav.Label(hudRoot, font, 44, TextAnchor.MiddleCenter);
+            Text t = UIKit.Label(hudRoot, 46, TextAnchor.MiddleCenter, Color.white, UIKit.Theme.bold);
             var rt = (RectTransform)t.transform;
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
             rt.sizeDelta = new Vector2(200f, 60f);
@@ -217,7 +216,7 @@ namespace Game.Runtime
                 t.text = "-" + damage;
                 t.gameObject.SetActive(true);
                 popups[i] = t;
-                popupAt[i] = new Vector3(fighters[target].transform.position.x, barHeights[target] + 0.3f, fighters[target].transform.position.z);
+                popupAt[i] = new Vector3(fighters[target].transform.position.x, barHeights[target] + 0.5f, fighters[target].transform.position.z);
                 popupAge[i] = 0f;
                 return;
             }
@@ -569,7 +568,7 @@ namespace Game.Runtime
             {
                 Fighter f = Battle.Fighters[i];
                 fills[i].anchorMax = new Vector2((float)shownHp[i] / f.MaxHp, 1f);
-                hpTexts[i].text = f.Name + "  " + shownHp[i] + "/" + f.MaxHp;
+                hpTexts[i].text = f.Name + "\n" + shownHp[i] + "/" + f.MaxHp;
                 hpTexts[i].color = i == selected ? PartyMark : i == Marked ? ring.color : Color.white;
                 bars[i].gameObject.SetActive(shownHp[i] > 0);
             }
@@ -587,6 +586,7 @@ namespace Game.Runtime
             Move sp = mine ? Battle.Current.Special : Move.Attack;
             special.gameObject.SetActive(sp != Move.Attack);
             specialText.text = sp == Move.Defend ? "Savun" : "Büyü (tüm düşmanlar)";
+            specialIcon.sprite = sp == Move.Defend ? UIKit.Theme.shield : UIKit.Theme.swords;
             // A lost battle can still be rewound; that is what the rune is for.
             rune.gameObject.SetActive(!arranging && outcome != Outcome.Won);
             rune.interactable = !Busy && Battle.CanUndo;
@@ -606,11 +606,13 @@ namespace Game.Runtime
             {
                 bool more = outcome == Outcome.Won && MoreRooms;
                 string won = !InCave ? "Zafer!" : more ? "Oda " + (GameState.Instance.CaveRoom + 1) + "/" + GameState.Instance.Cave.rooms.Length + " temizlendi!" : "Hazine!";
-                resultText.text = outcome == Outcome.Won ? won + "  +" + Battle.Reward + " altın\n<size=22>" + (more ? "Daha derine mi, dışarı mı?" : lootNote) + "</size>"
-                    : Battle.CanUndo ? "Lider Şövalye düştü!  Zaman Rünü ile geri sarabilirsin." : "Lider Şövalye düştü...";
+                bool victory = outcome == Outcome.Won;
+                resultText.text = victory ? won + "  +" + Battle.Reward + " altın" : "Lider Şövalye düştü!";
+                resultText.color = victory ? UIKit.Theme.good : UIKit.Theme.danger;
+                resultNote.text = victory ? (more ? "Daha derine mi, dışarı mı?" : lootNote) : Battle.CanUndo ? "Zaman Rünü ile son hamleyi geri sarabilirsin." : "Kervan lidersiz kaldı.";
                 result.GetComponentInChildren<Text>().text = more ? "Devam" : outcome == Outcome.Won ? "Haritaya Dön" : "Bitir";
                 leave.gameObject.SetActive(more);
-                ((RectTransform)result.transform).anchoredPosition = new Vector2(more ? 10f : -150f, 24f);
+                ((RectTransform)result.transform).anchoredPosition = new Vector2(more ? 10f : -150f, 44f);
             }
         }
 
@@ -654,7 +656,7 @@ namespace Game.Runtime
             ring.sprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
             go.SetActive(false);
 
-            arrow = SceneNav.Label(bars[0], font, 56, TextAnchor.LowerCenter);
+            arrow = UIKit.Label(bars[0], 56, TextAnchor.LowerCenter, Color.white, UIKit.Theme.bold);
             arrow.text = "▼";
             arrow.gameObject.AddComponent<Outline>();
             var art = (RectTransform)arrow.transform;
@@ -704,21 +706,19 @@ namespace Game.Runtime
 
         private void MakeHud()
         {
-            var canvasGo = new GameObject("BattleHUD", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-            canvasGo.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
-            canvasGo.GetComponent<Canvas>().sortingOrder = 1;
-            var scaler = canvasGo.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1600f, 900f);
-            Transform root = canvasGo.transform;
+            hudCanvas = UIKit.MakeCanvas("BattleHUD", null, 1);
+            Transform root = hudCanvas.transform;
             hudRoot = (RectTransform)root;
-            hudCanvas = canvasGo.GetComponent<Canvas>();
+            UITheme look = UIKit.Theme;
             vignette = MakeVignette(root);
 
-            status = SceneNav.Label(SceneNav.Panel(root, "Status", new Vector2(0.5f, 1f), new Vector2(-520f, -80f), new Vector2(1040f, 48f)).transform, font, 24, TextAnchor.MiddleCenter);
+            status = UIKit.Label(UIKit.Framed(root, "Status", new Vector2(0.5f, 1f), new Vector2(-560f, -82f), new Vector2(1120f, 54f), look.bar).transform, 22, TextAnchor.MiddleCenter, look.cream, look.body);
 
-            special = MakeButton(root, new Vector2(-350f, 32f), new Vector2(330f, 64f), () => Act(Battle.Current.Special), out specialText);
-            rune = MakeButton(root, new Vector2(20f, 32f), new Vector2(330f, 64f), () => Undo(), out runeText);
+            special = MakeButton(root, new Vector2(-370f, 32f), new Vector2(360f, 68f), "", () => Act(Battle.Current.Special), ButtonLook.Wood, look.shield);
+            specialText = special.GetComponentInChildren<Text>();
+            specialIcon = special.transform.Find("Icon").GetComponent<Image>();
+            rune = MakeButton(root, new Vector2(10f, 32f), new Vector2(360f, 68f), "", () => Undo(), ButtonLook.Wood, look.rune);
+            runeText = rune.GetComponentInChildren<Text>();
 
             arrangeButtons = new GameObject("Formation", typeof(RectTransform));
             var art = (RectTransform)arrangeButtons.transform;
@@ -726,50 +726,39 @@ namespace Game.Runtime
             art.anchorMin = Vector2.zero;
             art.anchorMax = Vector2.one;
             art.offsetMin = art.offsetMax = Vector2.zero;
-            MakeButton(art, new Vector2(-525f, 32f), new Vector2(330f, 64f), () => RotateLine(), out Text q);
-            q.text = "Böl ve Birleştir (Q)";
-            MakeButton(art, new Vector2(-165f, 32f), new Vector2(330f, 64f), () => ReverseLine(), out Text r);
-            r.text = "Ters Çevir (R)";
-            Button begin = MakeButton(art, new Vector2(195f, 32f), new Vector2(330f, 64f), BeginBattle, out Text b);
-            b.text = "Savaşa Başla";
-            begin.GetComponent<Image>().color = new Color(0.45f, 0.2f, 0.12f, 0.95f);
-            MakeButton(art, new Vector2(-525f, 108f), new Vector2(330f, 56f), () => AutoArrange(), out Text a);
-            a.text = "Otomatik Diz";
-            undoEdit = MakeButton(art, new Vector2(-165f, 108f), new Vector2(330f, 56f), () => UndoEdit(), out Text u);
-            u.text = "Geri Al (Ctrl+Z)";
-            redoEdit = MakeButton(art, new Vector2(195f, 108f), new Vector2(330f, 56f), () => RedoEdit(), out Text y);
-            y.text = "Yinele (Ctrl+Y)";
+            var size = new Vector2(330f, 62f);
+            MakeButton(art, new Vector2(-515f, 104f), size, "Otomatik Diz", () => AutoArrange(), ButtonLook.Wood, look.helmet);
+            undoEdit = MakeButton(art, new Vector2(-165f, 104f), size, "Geri Al (Ctrl+Z)", () => UndoEdit());
+            redoEdit = MakeButton(art, new Vector2(185f, 104f), size, "Yinele (Ctrl+Y)", () => RedoEdit());
+            MakeButton(art, new Vector2(-515f, 32f), size, "Böl ve Birleştir (Q)", () => RotateLine());
+            MakeButton(art, new Vector2(-165f, 32f), size, "Ters Çevir (R)", () => ReverseLine());
+            MakeButton(art, new Vector2(185f, 32f), size, "Savaşa Başla", BeginBattle, ButtonLook.Red, look.swords);
 
-            Image panel = SceneNav.Panel(root, "Result", new Vector2(0.5f, 0.5f), new Vector2(-390f, 0f), new Vector2(780f, 260f));
-            resultPanel = panel.gameObject;
-            resultText = SceneNav.Label(panel.transform, font, 40, TextAnchor.UpperCenter);
-            ((RectTransform)resultText.transform).offsetMax = new Vector2(0f, -30f);
-            result = MakeButton(panel.transform, new Vector2(-150f, 24f), new Vector2(300f, 64f), () => { if (Battle.Outcome == Outcome.Won && MoreRooms) NextRoom(); else Finish(); }, out _);
-            leave = MakeButton(panel.transform, new Vector2(-310f, 24f), new Vector2(300f, 64f), Finish, out Text leaveText);
-            leaveText.text = "Çık";
+            resultPanel = UIKit.Framed(root, "Result", new Vector2(0.5f, 0.5f), new Vector2(-430f, 0f), new Vector2(860f, 350f), look.parchment, 1.2f).gameObject;
+            resultText = UIKit.TextAt(resultPanel.transform, 40f, -44f, 780f, 64f, 52, TextAnchor.MiddleCenter, look.ink, look.heading);
+            UIKit.Line(resultPanel.transform, 230f, -116f, 400f);
+            resultNote = UIKit.TextAt(resultPanel.transform, 60f, -132f, 740f, 90f, 22, TextAnchor.UpperCenter, look.ink, look.body);
+            result = MakeButton(resultPanel.transform, new Vector2(-150f, 44f), new Vector2(300f, 66f), "", () => { if (Battle.Outcome == Outcome.Won && MoreRooms) NextRoom(); else Finish(); }, ButtonLook.Green);
+            leave = MakeButton(resultPanel.transform, new Vector2(-310f, 44f), new Vector2(300f, 66f), "Çık", Finish);
             leave.gameObject.SetActive(false);
             resultPanel.SetActive(false);
         }
 
-        private Button MakeButton(Transform parent, Vector2 pos, Vector2 size, UnityEngine.Events.UnityAction onClick, out Text label)
-        {
-            Image bg = SceneNav.Panel(parent, "Button", new Vector2(0.5f, 0f), pos, size);
-            bg.color = new Color(0.25f, 0.17f, 0.1f, 0.9f);
-            Button b = bg.gameObject.AddComponent<Button>();
-            b.onClick.AddListener(onClick);
-            label = SceneNav.Label(bg.transform, font, 26, TextAnchor.MiddleCenter);
-            return b;
-        }
+        private static Button MakeButton(Transform parent, Vector2 pos, Vector2 size, string text, UnityEngine.Events.UnityAction onClick, ButtonLook look = ButtonLook.Wood, Sprite icon = null) =>
+            UIKit.MakeButton(parent, "Button", new Vector2(0.5f, 0f), pos, size, text, onClick, look, icon, 23);
 
         private void MakeBar(int i)
         {
             var go = new GameObject("Bar_" + Battle.Fighters[i].Name, typeof(RectTransform), typeof(Canvas));
             go.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
             var rt = (RectTransform)go.transform;
-            rt.sizeDelta = new Vector2(200f, 60f);
+            rt.sizeDelta = new Vector2(200f, 96f);
+            rt.pivot = new Vector2(0.5f, 0.31f); // the bar stays put, the two lines grow upwards
             rt.localScale = Vector3.one * 0.006f;
 
-            Image bg = SceneNav.Panel(go.transform, "Back", new Vector2(0f, 0f), Vector2.zero, new Vector2(200f, 18f));
+            Image bg = UIKit.Panel(go.transform, "Back", new Vector2(0f, 0f), Vector2.zero, new Vector2(200f, 20f), new Color(0.1f, 0.07f, 0.05f, 0.95f));
+            if (Battle.Fighters[i].Leader)
+                UIKit.Icon(go.transform, UIKit.Theme.crown, -38f, -68f, 34f);
             bool party = Battle.Fighters[i].Side == Side.Party;
             Image fill = new GameObject("Fill", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
             fill.transform.SetParent(bg.transform, false);
@@ -777,10 +766,10 @@ namespace Game.Runtime
             var frt = (RectTransform)fill.transform;
             frt.anchorMin = Vector2.zero;
             frt.anchorMax = Vector2.one;
-            frt.offsetMin = new Vector2(2f, 2f);
-            frt.offsetMax = new Vector2(-2f, -2f);
+            frt.offsetMin = new Vector2(3f, 3f);
+            frt.offsetMax = new Vector2(-3f, -3f);
 
-            Text label = SceneNav.Label(go.transform, font, 26, TextAnchor.UpperCenter);
+            Text label = UIKit.Label(go.transform, 30, TextAnchor.LowerCenter, Color.white, UIKit.Theme.bold);
             label.horizontalOverflow = HorizontalWrapMode.Overflow;
             ((RectTransform)label.transform).offsetMin = new Vector2(0f, 20f);
             label.gameObject.AddComponent<Outline>();

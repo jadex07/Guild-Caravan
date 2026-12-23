@@ -127,10 +127,10 @@ namespace Game.Runtime
             SceneManager.LoadScene(SceneNames.Inn);
         }
 
-        /// <summary>The caravan takes the next quest at the inn with a full train of wagons.</summary>
-        public bool TakeQuest()
+        /// <summary>The caravan takes the quest at <paramref name="place"/> in the inn's line (0: the front) with a full train of wagons.</summary>
+        public bool TakeQuest(int place = 0)
         {
-            if (!Inn.TakeNext())
+            if (!Inn.Take(place))
                 return false;
             GoldAtTakeOff = Gold;
             Cargo = Verdict.StartCargo;
@@ -159,19 +159,21 @@ namespace Game.Runtime
         {
             string reason = Verdict.LoseReason(leaderAlive, Cargo, QuestTravelled, Inn.Active != null ? Inn.Active.Deadline : 0);
             if (reason != null)
-                End("Kervan Düştü", reason);
+                End("Kervan Düştü", reason, false);
             return reason != null;
         }
 
-        private void End(string title, string reason)
+        private void End(string title, string reason, bool won)
         {
             Ended = title;
-            GetComponent<SceneNav>().ShowEnd(title, reason);
+            GetComponent<SceneNav>().ShowEnd(title, reason, won);
         }
 
         private void NextArrival()
         {
-            Inn.Arrive(Arrivals[nextArrival]);
+            // A new Quest each time: one passed over can still be waiting when the same client comes round again.
+            Quest q = Arrivals[nextArrival];
+            Inn.Arrive(new Quest(q.Title, q.Destination, q.Reward, q.Vip, q.Deadline));
             nextArrival = (nextArrival + 1) % Arrivals.Length;
         }
 
@@ -187,7 +189,7 @@ namespace Game.Runtime
                 Runs.Add(new RunRecord(SceneNames.HomeCity + " → " + city + "  (" + quest.Title + ")", Gold - GoldAtTakeOff));
                 NextArrival();
                 if (Verdict.Won(quest, Cargo))
-                    End("Zafer!", quest.Title + " " + city + "'ya Lider Şövalye ve " + Cargo + " yük vagonuyla ulaştı.");
+                    End("Zafer!", quest.Title + " " + city + "'ya Lider Şövalye ve " + Cargo + " yük vagonuyla ulaştı.", true);
             }
             return reward;
         }

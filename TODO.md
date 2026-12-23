@@ -62,6 +62,8 @@ Update'te çöp yok, veri ScriptableObject'te, testsiz merge yok, her koleksiyon
   - [x] Oynanabilir demo: han → görev → rota → fırtına/pusu → savaş/kaç → teslim → pazar → liderlik
   - [x] Kazanma/kaybetme (`Verdict`): Lider Şövalye düşerse, 3 vagon da pusularda giderse ya da VIP elçinin Kanlı Ay süresi (120 birim) dolarsa kaybedilir; elçiyi Tuzla'ya en az 1 vagonla götürmek kazandırır. Sonuç ekranı + Yeniden Başla (liderlik tablosu kalır)
   - [x] Şehirden asker alma (`RecruitData`, "Asker Al"): en fazla 3 asker; her askerle düşmanlar bir kişi, ödül 10 altın artar. Savaşta sıra işareti (halka + ok)
+- [x] **Arayüz yenileme:** tek tema (`UITheme`), ortak parçalar (`UIKit`), parşömen/ahşap görünüm, simgeler; şehir adları ekranda Türkçe (Yeşilvadi, Demirgeçit)
+- [x] **Görev seçme:** handa göreve tıkla, altın çerçeve seçileni gösterir; `InnQueue.Take(i)` kuyruğu bir tur döndürür, kalanların sırası bozulmaz
 - [ ] **Ek (README dışı, sonra):** `CityData` (seed) + `CityBuilder`, kaydet/yükle, ana menü, build
 
 ## Bilinen küçük işler

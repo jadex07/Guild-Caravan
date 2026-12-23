@@ -53,6 +53,44 @@ namespace Game.Tests.EditMode
             Assert.AreEqual("Tüccar", inn.Active.Title, "then the line, in order");
         }
 
+        private static string Order(InnQueue inn)
+        {
+            string s = "";
+            for (int i = 0; i < inn.Count; i++)
+                s += (i > 0 ? " " : "") + inn[i].Title;
+            return s;
+        }
+
+        [TestCase(0, "V1", "V2 A B C D")]
+        [TestCase(1, "V2", "V1 A B C D")]
+        [TestCase(2, "A", "V1 V2 B C D")]
+        [TestCase(3, "B", "V1 V2 A C D")]
+        [TestCase(5, "D", "V1 V2 A B C")]
+        public void Take_PicksAnyQuest_TheRestKeepTheirOrder(int place, string title, string rest)
+        {
+            var inn = new InnQueue();
+            foreach (string t in new[] { "A", "B", "C", "D" })
+                inn.Arrive(new Quest(t, "Tuzla", 10));
+            inn.Arrive(new Quest("V2", "Tuzla", 100, vip: true));
+            inn.Arrive(new Quest("V1", "Tuzla", 200, vip: true));
+
+            Assert.IsTrue(inn.Take(place));
+            Assert.AreEqual(title, inn.Active.Title);
+            Assert.AreEqual(rest, Order(inn));
+            Assert.IsFalse(inn.Take(0), "the caravan is already carrying one");
+            Assert.AreEqual(rest, Order(inn));
+        }
+
+        [TestCase(-1)]
+        [TestCase(2)]
+        public void Take_OutsideTheLine_Fails(int place)
+        {
+            InnQueue inn = Line();
+            Assert.IsFalse(inn.Take(place));
+            Assert.IsNull(inn.Active);
+            Assert.AreEqual(2, inn.Count);
+        }
+
         [Test]
         public void TakeNext_EmptyLine_Fails()
         {

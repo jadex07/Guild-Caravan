@@ -25,7 +25,7 @@
 
 ### Kontroller (PC — Fare öncelikli, klavye kısayollu)
 * **`Sol Tık`**: Haritada şehir seçme, olay seçeneklerini seçme, savaşta hamle ve hedef seçme, han/lonca etkileşimi
-* **Sol üst Görev Tablosu**: Hangi yükün/yolcunun hangi şehre ve ne zamana kadar gideceğini gösterir
+* **Sol üst Görev Tablosu**: Hangi yükün/yolcunun hangi şehre ve ne zamana kadar gideceğini gösterir; handa bir göreve tıklayınca o görev seçilir, **Görevi Al** onu kervana verir
 * **`Q`**: Diziliş ekranında kervanı seçili birimden **bölme (`SplitAfter`)** ve parçaları tekrar **birleştirme (`Concat`)**
 * **`R`**: Kervan dizilişini **ters çevirme (`Reverse`)**
 * **`Z`** *(savaşta)*: **Zaman Rünü** — son hamleyi geri alma; savaş başına sınırlı hak (`RingBufferDeque`)
@@ -57,6 +57,11 @@
 
 * **Görsel Stil:** Unity 6 **URP** üzerinde **3D izometrik, stilize düşük-orta poligon** karanlık fantastik (*dark fantasy*) görsel dil. Sıcak fener ışıklı köy ve hanlar, eski parşömen havasında dünya haritası ve üzerinde ilerleyen kervan ikonu, soğuk taş mağaralar, Zaman Rünü kullanılırken mavi-mor ekran kenarı (vinyet) efekti ve her birimin rolünü (lider, savaşçı, yük vagonu, VIP) tek bakışta okutan net siluet ve renk kodlaması.
 * **İşitsel Stil:** Yolculuk gerilimini hissettiren ritmik orta çağ/perküsyon tabanlı arka plan müziği; metal zırh ve ahşap vagon tekerleği sesleri, zincir kopma/birleşme mekanik tıkları, Zaman Rünü kullanımında **tersine akan (*reverse swoosh*)** ses efekti ve Kanlı Ay/VIP olaylarında belirgin borazan/çan uyarıları.
+
+### Arayüz görselleri ve yazı tipleri
+- Paneller, düğmeler, simgeler ve zafer/yenilgi resimleri **yapay zekâ (Google Flow)** ile üretildi, sonra kesilip düzenlendi (`Assets/_Project/Art/UI/Sprites`).
+- Yazı tipleri: **EB Garamond** (başlık) ve **Inter** (metin), SIL Open Font License 1.1; lisans dosyaları `Assets/_Project/Art/UI/Fonts` içinde.
+- Renkler, yazı tipleri ve görseller tek bir ScriptableObject'te durur: `Resources/UITheme.asset`.
 
 ---
 

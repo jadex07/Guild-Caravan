@@ -25,9 +25,10 @@ namespace Game.Simulation
 
     /// <summary>
     /// The inn's first-come-first-served quest line on a <see cref="RingQueue{T}"/>; VIP envoys wait on a
-    /// <see cref="MinHeap{TItem, TPriority}"/> (best reward first) and are served before the line. The caravan carries one quest at a time.
+    /// <see cref="MinHeap{TItem, TPriority}"/> (best reward first) and are served before the line. Any quest can be picked out; the others keep their order. The caravan carries one quest at a time.
     /// </summary>
-    /// <remarks>Big-O: Arrive, TakeNext — O(1) for the line, O(log v) for v envoys; Deliver, indexing — O(1).</remarks>
+    /// <remarks>Big-O: Arrive — O(1) for the line, O(log v) for v envoys; Take — O(n) for the line (one full turn of the
+    /// ring), O(v log v) for an envoy; Deliver, indexing — O(1).</remarks>
     public sealed class InnQueue
     {
         private readonly RingQueue<Quest> waiting = new RingQueue<Quest>(8);
@@ -51,11 +52,34 @@ namespace Game.Simulation
         }
 
         /// <summary>Takes the quest at the front of the line, if the caravan is free.</summary>
-        public bool TakeNext()
+        public bool TakeNext() => Take(0);
+
+        /// <summary>
+        /// Takes the quest at place <paramref name="i"/>, if the caravan is free. A queue only gives up its front, so the
+        /// line turns once around: everyone leaves at the front and rejoins at the back, except the one that was picked.
+        /// </summary>
+        public bool Take(int i)
         {
-            if (Active != null || Count == 0)
+            if (Active != null || i < 0 || i >= Count)
                 return false;
-            Active = envoys.Count > 0 ? envoys.Pop() : waiting.Dequeue();
+            Quest picked = this[i];
+            if (picked.Vip)
+            {
+                var all = new Quest[envoys.Count];
+                for (int k = 0; k < all.Length; k++)
+                    all[k] = envoys.Pop();
+                foreach (Quest q in all)
+                    if (q != picked)
+                        envoys.Push(q, -q.Reward);
+            }
+            else
+                for (int k = waiting.Count; k > 0; k--)
+                {
+                    Quest q = waiting.Dequeue();
+                    if (q != picked)
+                        waiting.Enqueue(q);
+                }
+            Active = picked;
             return true;
         }
 

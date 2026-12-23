@@ -89,6 +89,7 @@ namespace Game.Tests.PlayMode
             yield return Snap("1_inn");
 
             Nav.OpenMenu();
+            yield return Snap("1a_menu");
             Nav.OpenControls();
             Assert.AreEqual(2, Nav.Screens.Count);
             yield return Snap("1b_menu_controls");
@@ -404,6 +405,33 @@ namespace Game.Tests.PlayMode
             Object.FindAnyObjectByType<CaravanMover>().speed = 200f;
             yield return Until(() => state.CurrentCity == "Yesilvadi");
             Assert.AreEqual("Yesilvadi", state.CurrentCity, "the trip goes on after the cave");
+        }
+
+        [UnityTest]
+        public IEnumerator PassedOverQuest_IsNotMixedUpWithTheNextOneLikeIt()
+        {
+            SceneManager.LoadScene(SceneNames.Boot);
+            yield return WaitForScene(SceneNames.Inn);
+            GameState state = GameState.Instance;
+            state.NewRun();
+            yield return null;
+            yield return WaitForScene(SceneNames.Inn);
+
+            // Always the last in the line: the first client is still waiting when he comes back with a new quest.
+            for (int i = 0; i < 3; i++)
+            {
+                Assert.IsTrue(state.TakeQuest(state.Inn.Count - 1));
+                state.Arrive(state.Inn.Active.Destination);
+            }
+            int last = state.Inn.Count - 1;
+            Assert.AreEqual(2, last);
+            Assert.AreEqual(state.Inn[1].Title, state.Inn[last].Title, "the same client twice");
+            Assert.AreNotSame(state.Inn[1], state.Inn[last]);
+            Assert.IsTrue(state.TakeQuest(last));
+            Assert.AreEqual(2, state.Inn.Count, "only one of them was taken");
+            state.NewRun();
+            yield return null;
+            yield return WaitForScene(SceneNames.Inn);
         }
 
         /// <summary>New run at the inn with the royal envoy carried: one quest delivered brings the VIP to the front.</summary>
