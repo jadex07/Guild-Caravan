@@ -15,7 +15,7 @@
 * **Mikro Döngü (Yolculuk & Olaylar):** Haritada hedef şehri seç → En güvenli/kısa rota önerilir (`BFS / Dijkstra`) → Kervan ikonu rotada ilerler → Sırası gelen olay açılır (`EventScheduler`, `MinHeap`) → Seçim yap:
   * **Pusu:** *Kaç* → ganimetin bir kısmını kaybedersin; kayıp oranı pusunun ve kervanın gücüyle orantılıdır (`kayıp = pusuGücü / (pusuGücü + kervanGücü) × %50`). *Savaş* → sıra tabanlı savaş başlar.
   * **Mağara:** *Gir* → oda oda ilerleyen kısa bir bölüm; her odada savaş ya da seçim, her odadan sonra "devam / çık" kararı, sonunda ekstra ganimet. *Girme* → yola devam.
-  * **Diğer olaylar:** köprü bekçisi (öde / dolaş), yaralı yolcu (kervana al / bırak), gezgin tüccar (takas), fırtına (yol kapanır, rota yeniden hesaplanır).
+  * **Diğer olaylar:** köprü bekçisi (öde / dolaş), yaralı yolcu (kervana al / bırak), gezgin tüccar (takas), fırtına (*Devam et* → yavaşlarsın, vagon kaybedebilirsin / *Dolaş* → rota yeniden hesaplanır, gerekirse olduğun yerden geri dönersin). Pusu ve fırtına her yolculukta şansa bağlıdır; yaralı yolcu ve tüccar her yolculuktan sonra başka bir yola geçer.
 * **Sıra Tabanlı Savaş:** Birimler hız sırasına göre hamle yapar (`TurnQueue`) → Kervan dizilişi önemlidir: öndeki birimler ilk darbeyi alır; savaştan önce diziyi bölebilir veya ters çevirebilirsin (`CaravanChain`) → Hatalı hamleyi **Zaman Rünü** ile geri al (`RingBufferDeque`).
 * **Makro Döngü (Han & Lonca):** Hedef hana ulaş → Sırada bekleyen yolcu/görevleri ve öncelikli VIP elçilerini kervana kat (`InnQueue`, `MinHeap`) → Lonca Pazarında ganimeti sat, partiyi ve yükü otomatik sırala (`Auto-Arrange`, `Auto-Load`) → Kervanı güçlendirip daha riskli ve yüksek ödüllü bir sonraki rotaya çık.
 

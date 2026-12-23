@@ -70,6 +70,27 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void FromTheRoad_TurnsBack_OnlyWhenThatIsShorter()
+        {
+            // On the way Han → Demirgecit when the road after it closes.
+            RoutePlanner map = GameMap();
+            map.SetWeather(map.RoadBetween(Demirgecit, Tuzla), float.PositiveInfinity);
+            var path = new int[5];
+            int n = map.FromTheRoad(Han, Demirgecit, Tuzla, 19f, 14f, path, out float cost, out bool back);
+            Assert.IsTrue(back);
+            CollectionAssert.AreEqual(new[] { Han, Yesilvadi, Tuzla }, Route(path, n));
+            Assert.AreEqual(19f + 35f + 56f, cost, 1e-4f);
+
+            // Demirgecit → Han with Han–Yesilvadi closed: on to Han, then by Kumkale.
+            map.ClearWeather();
+            map.SetWeather(map.RoadBetween(Han, Yesilvadi), float.PositiveInfinity);
+            n = map.FromTheRoad(Demirgecit, Han, Yesilvadi, 17f, 16f, path, out cost, out back);
+            Assert.IsFalse(back);
+            CollectionAssert.AreEqual(new[] { Han, Kumkale, Yesilvadi }, Route(path, n));
+            Assert.AreEqual(16f + 37f + 48f, cost, 1e-4f);
+        }
+
+        [Test]
         public void SameCityOrUnreachable()
         {
             var map = new RoutePlanner(new[] { "A", "B", "C" });

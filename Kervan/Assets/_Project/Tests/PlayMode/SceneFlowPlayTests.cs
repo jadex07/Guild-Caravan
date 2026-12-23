@@ -11,6 +11,21 @@ namespace Game.Tests.PlayMode
     /// <summary>Walks the game loop: Boot → Inn (take a quest) → map → ambush (flee or fight) → city → back to the map.</summary>
     public sealed class SceneFlowPlayTests
     {
+        /// <summary>The road without dice: a storm a quarter of the way, an ambush halfway, no wagon lost, everyone at their own spot.</summary>
+        internal static RoadOddsData FixedOdds()
+        {
+            var odds = ScriptableObject.CreateInstance<RoadOddsData>();
+            odds.ambushChance = odds.stormChance = 1f;
+            odds.ambushFrom = odds.ambushTo = 0.5f;
+            odds.stormFrom = odds.stormTo = 0.25f;
+            odds.stormWagonLoss = 0f;
+            odds.roaming = new RoadEvent[0];
+            return odds;
+        }
+
+        [SetUp]
+        public void FixTheOdds() => GameState.Instance.Odds = FixedOdds();
+
         internal static SceneNav Nav => Object.FindAnyObjectByType<SceneNav>();
 
         /// <summary>An archer and a mage join the leader: a party of three, roster order leader, archer, mage.</summary>
@@ -66,7 +81,7 @@ namespace Game.Tests.PlayMode
                 c.renderMode = RenderMode.ScreenSpaceOverlay;
         }
 
-        /// <summary>Waits until <paramref name="done"/>, saying no to any wayside event on the way (bridge keeper, wounded traveller, trader) and driving past the cave.</summary>
+        /// <summary>Waits until <paramref name="done"/>, saying no to any wayside event on the way (bridge keeper, wounded traveller, trader), going round storms and driving past the cave.</summary>
         private static IEnumerator Until(System.Func<bool> done, float seconds = 10f)
         {
             float end = Time.realtimeSinceStartup + seconds;
@@ -77,6 +92,8 @@ namespace Game.Tests.PlayMode
                     input.Answer(false);
                 else if (input != null && input.CaveShown)
                     input.SkipCave();
+                else if (input != null && input.StormShown)
+                    input.GoRound();
                 yield return null;
             }
         }
@@ -219,7 +236,8 @@ namespace Game.Tests.PlayMode
             yield return Until(() => input.AmbushShown);
             Assert.IsTrue(input.AmbushShown);
             Assert.GreaterOrEqual(GameState.Instance.StormRoad, 0, "a storm hit a quarter of the way");
-            StringAssert.Contains("Han", input.RouteAhead, "the storm sent the caravan round by Han");
+            StringAssert.EndsWith("Tuzla", input.RouteAhead);
+            StringAssert.DoesNotContain("Demirgecit", input.RouteAhead, "the storm sent the caravan round by Yesilvadi");
             yield return Snap("4c_storm_ambush");
             GiveSoldiers(GameState.Instance);
             GameState.Instance.Formation = new[] { 2, 1, 0 }; // as if the last fight ended reversed
@@ -495,7 +513,7 @@ namespace Game.Tests.PlayMode
             yield return VipRun(state, "14_inn_vip");
             yield return null;
             yield return Snap("14b_inn_vip_taken");
-            // Straight to Tuzla always storms and misses the Blood Moon; one road at a time has no storm.
+            // Straight to Tuzla can storm and miss the Blood Moon; one road at a time has no storm.
             yield return ToAmbush("Demirgecit");
             yield return Snap("15_vip_ambush");
             var input = Object.FindAnyObjectByType<WorldMapInput>();

@@ -15,6 +15,7 @@ namespace Game.Tests.PlayMode
         [UnitySetUp]
         public IEnumerator StartRun()
         {
+            State.Odds = FixedOdds();
             SceneManager.LoadScene(SceneNames.Boot);
             yield return WaitForScene(SceneNames.Inn);
             yield return NewRun();

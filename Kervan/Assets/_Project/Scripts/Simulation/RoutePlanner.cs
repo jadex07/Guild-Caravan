@@ -5,7 +5,7 @@ namespace Game.Simulation
 {
     /// <summary>
     /// Cities joined by two-way roads. BFS finds the route with the fewest roads, Dijkstra the shortest one; a storm
-    /// multiplies one road's cost so Dijkstra steers around it.
+    /// changes what a road costs (an endless cost closes it) and Dijkstra finds the way round.
     /// </summary>
     /// <remarks>
     /// Big-O for V cities and E roads: BFS — O(V + E) with a <see cref="RingQueue{T}"/>;
@@ -47,7 +47,7 @@ namespace Game.Simulation
         /// <summary>What a road costs to drive now: its length times the weather.</summary>
         public float Cost(int road) => length[road] * factor[road];
 
-        /// <summary>Storm: the road gets <paramref name="times"/> harder to drive.</summary>
+        /// <summary>Storm: the road gets <paramref name="times"/> harder to drive; infinity closes it.</summary>
         public void SetWeather(int road, float times) => factor[road] = times;
 
         public void ClearWeather()
@@ -141,6 +141,23 @@ namespace Game.Simulation
             return Trace(prev, from, to, path);
         }
 
+        /// <summary>
+        /// The cheapest way on for a caravan standing on a road, <paramref name="back"/> from the city it left and
+        /// <paramref name="rest"/> from the one ahead: two Dijkstras, one from each end. Fills <paramref name="path"/> from the
+        /// end it drives to first and returns its length, 0 if there is no way; <paramref name="cost"/> counts from the caravan.
+        /// </summary>
+        public int FromTheRoad(int behind, int ahead, int to, float back, float rest, int[] path, out float cost, out bool turnBack)
+        {
+            var other = new int[path.Length];
+            int n = Dijkstra(ahead, to, path, out float onward), m = Dijkstra(behind, to, other, out float homeward);
+            turnBack = back + homeward < rest + onward;
+            cost = turnBack ? back + homeward : rest + onward;
+            if (!turnBack)
+                return n;
+            Array.Copy(other, path, m);
+            return m;
+        }
+
         private static int Trace(int[] prev, int from, int to, int[] path)
         {
             if (prev[to] < 0)
@@ -159,8 +176,8 @@ namespace Game.Simulation
         }
     }
 
-    /// <summary>What can happen on the road. Bridge, Wounded and Trader are the small wayside choices.</summary>
-    public enum RoadEvent { Ambush, Storm, Cave, Bridge, Wounded, Trader }
+    /// <summary>What can happen on the road. Bridge, Wounded and Trader are the small wayside choices; Wreck is a wagon lost in a storm.</summary>
+    public enum RoadEvent { Ambush, Storm, Cave, Bridge, Wounded, Trader, Wreck }
 
     /// <summary>
     /// Road events waiting for the caravan, keyed by the distance at which they happen, on a
