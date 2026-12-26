@@ -72,7 +72,7 @@ Update'te çöp yok, veri ScriptableObject'te, testsiz merge yok, her koleksiyon
 - [x] **Her yerde pazar:** `Resources/Trade.asset` (`TradeData`): şehirlerin malları, görevleri, vagon fiyatı, Büyük Sipariş. Mal yapıldığı yerde %60 fiyatına; aynı şehirde alış = satış
 - [x] **Vagonlar:** vagon başına 4 yük, 3 ile başlar, en fazla 6 (80 altın); görev alınca vagonlar artık bedava tamamlanmaz
 - [x] **Yük seçme:** ganimet ya da kaybedilen vagon yüzünden yük sığmazsa haritada "Vagonlara Sığmıyor" ekranı; "Otomatik Yükle" = greedy Auto-Load
-- [x] **Yeni bitiş – Büyük Sipariş:** `Verdict.Won`: dört şehrin malı aynı anda Han'da; elçi teslimi artık oyunu bitirmez
+- [x] **Yeni bitiş – Büyük Sipariş:** `Verdict.Won`: dört şehrin malı aynı anda Han'da; elçi teslimi artık oyunu bitirmez; Kanlı Ay süresi 120 → 160 birim (fırtına + yaralı yolcu tek başına kaybettirmesin)
 - [ ] **Ek (README dışı, sonra):** `CityData` (seed) + `CityBuilder`, kaydet/yükle, ana menü, build
 
 ## Bilinen küçük işler

@@ -171,6 +171,18 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
+        public void EnvoyDeadline_LeavesRoomForAStormAndTheTraveller_ButNotForAnyWay()
+        {
+            TradeData.Client envoy = System.Array.Find(trade.towns[trade.IndexOf("Han")].quests, c => c.vip);
+            const float traveller = 10f;
+            // Han → Tuzla with a storm on Demirgecit–Tuzla: driving through counts the struck road twice; going round turns back.
+            Assert.IsNull(Verdict.LoseReason(true, 3, 33f + 2f * 42f + traveller, envoy.deadline));
+            Assert.IsNull(Verdict.LoseReason(true, 3, 19f + 19f + 35f + 56f + traveller, envoy.deadline));
+            // Han → Kumkale round the bridge keeper → Yesilvadi → Tuzla.
+            Assert.IsNotNull(Verdict.LoseReason(true, 3, 37f + 20f + 48f + 56f, envoy.deadline));
+        }
+
+        [Test]
         public void OnTheRoad_NobodyWaitsAndNothingIsSold()
         {
             Assert.AreEqual(0, state.Line("Yolda").Count);

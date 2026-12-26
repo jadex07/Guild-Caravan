@@ -37,7 +37,7 @@ MonoBehaviour:
       destination: Tuzla
       reward: 120
       vip: 1
-      deadline: 120
+      deadline: 160
     - title: Demirci Ali
       destination: Demirgecit
       reward: 50
