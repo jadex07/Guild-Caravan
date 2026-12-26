@@ -40,8 +40,10 @@ namespace Game.Simulation
 
         public GuildMarketBoard(int capacity) => Capacity = capacity;
 
-        /// <summary>Most weight the caravan can carry.</summary>
-        public int Capacity { get; }
+        /// <summary>Most weight the caravan can carry; it changes with the wagons.</summary>
+        public int Capacity { get; set; }
+        /// <summary>Too much on board: something has to stay behind.</summary>
+        public bool Overloaded => Weight > Capacity;
         public int Count => count;
         public Loot this[int i] => i >= 0 && i < count ? items[i] : throw new ArgumentOutOfRangeException(nameof(i));
 
@@ -70,6 +72,15 @@ namespace Game.Simulation
 
         /// <summary>True when <paramref name="loot"/> still fits the load. O(n).</summary>
         public bool Fits(Loot loot) => Weight + loot.Weight <= Capacity;
+
+        /// <summary>True when a piece called <paramref name="name"/> is on board. O(n).</summary>
+        public bool Has(string name)
+        {
+            for (int i = 0; i < count; i++)
+                if (items[i].Name == name)
+                    return true;
+            return false;
+        }
 
         /// <summary>Insertion: O(n), the bag stays sorted by <see cref="Order"/>.</summary>
         public void Add(Loot loot)

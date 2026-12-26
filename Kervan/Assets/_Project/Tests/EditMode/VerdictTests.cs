@@ -22,13 +22,18 @@ namespace Game.Tests.EditMode
         public void Lost_WhenBloodMoonRises() => StringAssert.Contains("Kanlı Ay", Verdict.LoseReason(true, 2, 121f, 120));
 
         [Test]
-        public void Won_OnlyByDeliveringAnEnvoyWithCargo()
+        public void Won_OnlyWithTheWholeOrderOnBoard()
         {
-            var envoy = new Quest("Elçi", "Tuzla", 120, vip: true, deadline: 120);
-            Assert.IsTrue(Verdict.Won(envoy, 1));
-            Assert.IsFalse(Verdict.Won(envoy, 0));
-            Assert.IsFalse(Verdict.Won(new Quest("Tüccar", "Kumkale", 40), 3));
-            Assert.IsFalse(Verdict.Won(null, 3));
+            string[] order = { "Tuz", "Demir" };
+            var bag = new GuildMarketBoard(12);
+            Assert.IsFalse(Verdict.Won(bag, order, 3));
+            bag.Add(new Loot("Tuz", 10, 2));
+            bag.Add(new Loot("Tuz", 10, 2));
+            Assert.IsFalse(Verdict.Won(bag, order, 3), "two of one do not make up for the other");
+            bag.Add(new Loot("Demir", 10, 2));
+            Assert.IsTrue(Verdict.Won(bag, order, 1));
+            Assert.IsFalse(Verdict.Won(bag, order, 0), "no wagon to bring it");
+            Assert.IsFalse(Verdict.Won(bag, new string[0], 3), "nothing ordered");
         }
 
         [Test]

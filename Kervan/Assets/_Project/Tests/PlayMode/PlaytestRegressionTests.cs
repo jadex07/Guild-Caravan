@@ -141,19 +141,19 @@ namespace Game.Tests.PlayMode
             Assert.AreEqual("Quest1", GameObject.Find("Marker").transform.parent.name);
             ClickOn("Quest2");
             Assert.AreEqual("Quest2", GameObject.Find("Marker").transform.parent.name, "the mark follows the click");
-            Assert.IsNull(State.Inn.Active, "picking does not take it yet");
+            Assert.IsNull(State.Active, "picking does not take it yet");
             yield return new WaitForSecondsRealtime(0.4f);
             yield return Snap("1c_quest_picked");
 
             ClickOn("TakeQuest");
-            Assert.AreSame(third, State.Inn.Active);
+            Assert.AreSame(third, State.Active);
             Assert.AreEqual(2, State.Inn.Count);
             Assert.AreSame(first, State.Inn[0], "the others keep their place");
             Assert.AreSame(second, State.Inn[1]);
             yield return null;
             Assert.IsNull(GameObject.Find("Marker"), "nothing to pick while a quest is carried");
             Nav.PickQuest(0);
-            Assert.AreSame(third, State.Inn.Active);
+            Assert.AreSame(third, State.Active);
             yield return new WaitForSecondsRealtime(0.4f);
             yield return Snap("1d_quest_taken");
         }

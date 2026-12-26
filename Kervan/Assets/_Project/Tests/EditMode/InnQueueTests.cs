@@ -14,24 +14,14 @@ namespace Game.Tests.EditMode
         }
 
         [Test]
-        public void TakeNext_ServesTheLineInArrivalOrder()
+        public void Take_ServesTheLineInArrivalOrder()
         {
             InnQueue inn = Line();
             Assert.AreEqual("Elçi", inn[1].Title);
 
-            Assert.IsTrue(inn.TakeNext());
-            Assert.AreEqual("Tüccar", inn.Active.Title);
+            Assert.AreEqual("Tüccar", inn.Take().Title);
             Assert.AreEqual(1, inn.Count);
             Assert.AreEqual("Elçi", inn[0].Title);
-        }
-
-        [Test]
-        public void TakeNext_OneQuestAtATime()
-        {
-            InnQueue inn = Line();
-            Assert.IsTrue(inn.TakeNext());
-            Assert.IsFalse(inn.TakeNext(), "the caravan is already carrying one");
-            Assert.AreEqual(1, inn.Count);
         }
 
         [Test]
@@ -43,14 +33,9 @@ namespace Game.Tests.EditMode
             Assert.AreEqual(4, inn.Count);
             Assert.AreEqual("Büyük Elçi", inn[0].Title);
 
-            inn.TakeNext();
-            Assert.AreEqual("Büyük Elçi", inn.Active.Title);
-            inn.Deliver("Tuzla");
-            inn.TakeNext();
-            Assert.AreEqual("Elçi", inn.Active.Title);
-            inn.Deliver("Demirgecit");
-            inn.TakeNext();
-            Assert.AreEqual("Tüccar", inn.Active.Title, "then the line, in order");
+            Assert.AreEqual("Büyük Elçi", inn.Take().Title);
+            Assert.AreEqual("Elçi", inn.Take().Title);
+            Assert.AreEqual("Tüccar", inn.Take().Title, "then the line, in order");
         }
 
         private static string Order(InnQueue inn)
@@ -74,10 +59,7 @@ namespace Game.Tests.EditMode
             inn.Arrive(new Quest("V2", "Tuzla", 100, vip: true));
             inn.Arrive(new Quest("V1", "Tuzla", 200, vip: true));
 
-            Assert.IsTrue(inn.Take(place));
-            Assert.AreEqual(title, inn.Active.Title);
-            Assert.AreEqual(rest, Order(inn));
-            Assert.IsFalse(inn.Take(0), "the caravan is already carrying one");
+            Assert.AreEqual(title, inn.Take(place).Title);
             Assert.AreEqual(rest, Order(inn));
         }
 
@@ -86,28 +68,14 @@ namespace Game.Tests.EditMode
         public void Take_OutsideTheLine_Fails(int place)
         {
             InnQueue inn = Line();
-            Assert.IsFalse(inn.Take(place));
-            Assert.IsNull(inn.Active);
+            Assert.IsNull(inn.Take(place));
             Assert.AreEqual(2, inn.Count);
         }
 
         [Test]
-        public void TakeNext_EmptyLine_Fails()
+        public void Take_EmptyLine_Fails()
         {
-            Assert.IsFalse(new InnQueue().TakeNext());
-        }
-
-        [Test]
-        public void Deliver_PaysOnlyAtTheDestination()
-        {
-            InnQueue inn = Line();
-            inn.TakeNext();
-
-            Assert.AreEqual(0, inn.Deliver("Tuzla"));
-            Assert.IsNotNull(inn.Active);
-            Assert.AreEqual(40, inn.Deliver("Kumkale"));
-            Assert.IsNull(inn.Active);
-            Assert.AreEqual(0, inn.Deliver("Kumkale"));
+            Assert.IsNull(new InnQueue().Take());
         }
 
         [Test]

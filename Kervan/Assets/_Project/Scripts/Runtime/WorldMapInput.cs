@@ -69,6 +69,8 @@ namespace Game.Runtime
         private int[] figureOf = new int[0];            // which of the wayside events each belongs to
         private RoadSpot[] shown = new RoadSpot[0];     // where they stand now, by wayside event
 
+        private bool heldForLoad;                      // the caravan waits while the player picks what stays behind
+
         private bool Asking => choices != null && choices.activeSelf && prompt.activeSelf;
         public bool AmbushShown => Asking && asking == RoadEvent.Ambush;
         public bool StormShown => Asking && asking == RoadEvent.Storm;
@@ -187,6 +189,16 @@ namespace Game.Runtime
                 prompt.SetActive(false); // the end screen takes over; no notice shows through it
                 return;
             }
+            if (GameState.Instance.PickingLoad)
+            {
+                caravan.Paused = heldForLoad = true;
+                return;
+            }
+            if (heldForLoad)
+            {
+                heldForLoad = false;
+                caravan.Paused = Asking; // a question may have come up at the same time
+            }
             if (destination != null)
                 Drive();
 
@@ -210,7 +222,7 @@ namespace Game.Runtime
             lastPos = pos;
             bool storm = state.StormRoad >= 0 && map.RoadBetween(behind, route[leg]) == state.StormRoad;
             caravan.pace = storm ? state.Odds.stormSpeed : 1f;
-            if (state.Inn.Active != null)
+            if (state.Active != null)
                 state.QuestTravelled += storm ? step * state.Odds.stormDelay : step;
             ShowDeadline(state);
             if (state.CheckLost())
@@ -243,7 +255,8 @@ namespace Game.Runtime
             // An open question holds the arrival too: a slow frame can reach the city and an event at once.
             if (caravan.IsMoving || caravan.Paused)
                 return;
-            if (leg < route.Length - 1)
+            bool won = map.City(route[leg]) == SceneNames.HomeCity && state.OrderReady; // no driving past the inn with the whole order
+            if (leg < route.Length - 1 && !won)
             {
                 behind = route[leg++];
                 caravan.Go(cities[route[leg]].transform.position);
@@ -251,7 +264,7 @@ namespace Game.Runtime
                 DrawRoute();
                 return;
             }
-            City arrived = destination;
+            City arrived = cities[route[leg]];
             destination = null;
             routeLine.positionCount = 0;
             routePanel.SetActive(false);
@@ -325,6 +338,11 @@ namespace Game.Runtime
             travelled = alreadyTravelled;
             lastPos = caravan.transform.position;
             caravan.Go(cities[route[leg]].transform.position);
+            if (leg == 0)
+            {
+                cost += FromCaravan(route[0]); // on from the middle of a road
+                hops++;
+            }
 
             ShowRoute("En kısa yol: " + Mathf.RoundToInt(cost) + " birim   ·   Yol sayısı: en az " + hops);
             return true;
@@ -368,15 +386,18 @@ namespace Game.Runtime
             caravan.Paused = true;
             asking = RoadEvent.Storm;
             waysideNow = null;
-            bool timed = state.Inn.Active != null && state.Inn.Active.Deadline > 0;
+            bool timed = state.Active != null && state.Active.Deadline > 0;
             System.Array.Resize(ref detour, detourStops);
             Ask(UIKit.Theme.wagon, "Fırtına!",
                 SceneNames.Shown(map.City(route[leg]) + "–" + map.City(route[leg + 1])) + " yolunu fırtına vurdu.\n"
                 + "Devam: " + Mathf.RoundToInt(on) + " birim" + (timed ? " (süreden " + Mathf.CeilToInt(counted) + ")" : "") + ", vagon kaybedebilirsin.\n"
                 + "Dolaş: " + Mathf.RoundToInt(detourCost) + " birim (" + SceneNames.Shown(Names(detour, 0)) + ")."
-                + (state.Cargo == 1 ? "\nBu son vagonun: onu da kaybedersen oyun biter." : ""),
+                + LastWagon(state),
                 "Dolaş", "Devam et", ButtonLook.Red);
         }
+
+        private static string LastWagon(GameState state) =>
+            state.Cargo == 1 ? "\nBu son vagonun: onu da kaybedersen oyun biter." : "";
 
         /// <summary>Storm choice: keep to the route; the struck road is slow, counts more against the Blood Moon and may cost a wagon.</summary>
         public void Brave()
@@ -601,12 +622,12 @@ namespace Game.Runtime
                 if (!yes)
                     note = "Tüccarın yanından geçtin.";
                 else if (state.Gold < e.gold || !state.Bag.Fits(loot))
-                    note = "Takas olmadı:  altın ya da çanta yetmiyor.";
+                    note = "Takas olmadı:  altın ya da vagonlarda yer yetmiyor.";
                 else
                 {
-                    state.Gold -= e.gold;
+                    state.Spend(e.gold);
                     state.Bag.Add(loot);
-                    note = loot.Name + " çantada:  -" + e.gold + " altın";
+                    note = loot.Name + " vagonda:  -" + e.gold + " altın";
                 }
             }
             caravan.Paused = false;
@@ -617,7 +638,7 @@ namespace Game.Runtime
         /// <summary>A detour: more road counted against the carried quest's Blood Moon.</summary>
         private static void Delay(GameState state, float road)
         {
-            if (state.Inn.Active != null)
+            if (state.Active != null)
                 state.QuestTravelled += road;
         }
 
@@ -638,13 +659,13 @@ namespace Game.Runtime
             waysideNow = null;
             int loss = FleeLoss();
             Ask(UIKit.Theme.swords, "Goblin pususu!", "Güçleri " + EnemyPower + ", kervanın " + PartyPower
-                + ".\nKaçarsan " + loss + " altın ve 1 yük vagonu kaybedersin.", "Kaç", "Savaş", ButtonLook.Red);
+                + ".\nKaçarsan " + loss + " altın ve 1 yük vagonu kaybedersin." + LastWagon(GameState.Instance), "Kaç", "Savaş", ButtonLook.Red);
         }
 
         /// <summary>Adds the Blood Moon countdown to the route note; rebuilds the text only when the number changes.</summary>
         private void ShowDeadline(GameState state)
         {
-            Quest quest = state.Inn.Active;
+            Quest quest = state.Active;
             if (quest == null || quest.Deadline <= 0)
                 return;
             int left = Mathf.Max(0, Mathf.CeilToInt(quest.Deadline - state.QuestTravelled));
@@ -800,7 +821,7 @@ namespace Game.Runtime
             UITheme look = UIKit.Theme;
             Transform root = UIKit.MakeCanvas("AmbushHUD", null, 1).transform;
 
-            MakeCityNames(root);
+            MakeCityNames(UIKit.MakeCanvas("CityNames", null, -1).transform); // under the HUD
             prompt = UIKit.Framed(root, "Prompt", new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(PromptWidth, 268f), look.parchment, 1.5f).gameObject;
             promptIcon = UIKit.Icon(prompt.transform, look.quest, 40f, -46f, 84f);
             promptTitle = UIKit.TextAt(prompt.transform, 150f, -34f, PromptWidth - 190f, 44f, 34, TextAnchor.MiddleLeft, look.ink, look.heading);

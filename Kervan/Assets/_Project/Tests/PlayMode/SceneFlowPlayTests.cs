@@ -126,7 +126,7 @@ namespace Game.Tests.PlayMode
             InnQueue inn = GameState.Instance.Inn;
             Assert.AreEqual(3, inn.Count);
             Nav.TakeQuest();
-            Assert.AreEqual("Kumkale", inn.Active.Destination, "first in line is served first");
+            Assert.AreEqual("Kumkale", GameState.Instance.Active.Destination, "first in line is served first");
             Assert.AreEqual(2, inn.Count);
             int gold = GameState.Instance.Gold;
 
@@ -159,7 +159,7 @@ namespace Game.Tests.PlayMode
 
             yield return Until(() => GameState.Instance.CurrentCity == "Kumkale");
             Assert.AreEqual("Kumkale", GameState.Instance.CurrentCity);
-            Assert.IsNull(inn.Active, "the quest is handed over on arrival");
+            Assert.IsNull(GameState.Instance.Active, "the quest is handed over on arrival");
             Assert.AreEqual(gold - loss + 40, GameState.Instance.Gold);
             Assert.AreEqual(3, inn.Count, "a delivery brings the next quest to the inn");
             Assert.IsTrue(inn[0].Vip, "the royal envoy that just came goes ahead of the line");
@@ -310,8 +310,8 @@ namespace Game.Tests.PlayMode
                 yield return Snap("8_battle_won");
                 Assert.LessOrEqual(view.PopupsCreated, 3, "damage numbers are reused, not created per hit");
                 GuildMarketBoard bag = GameState.Instance.Bag;
-                Assert.AreEqual(3, bag.Count, "four drops, the iron ingot did not fit");
-                Assert.AreEqual(6, bag.Weight);
+                Assert.AreEqual(4, bag.Count, "four drops");
+                Assert.IsTrue(bag.Overloaded, "14 on 12: the player picks on the map");
                 view.Finish();
             }
             finally
@@ -322,6 +322,19 @@ namespace Game.Tests.PlayMode
             Assert.AreEqual(gold + 30, GameState.Instance.Gold);
             var mover = Object.FindAnyObjectByType<CaravanMover>();
             mover.speed = 200f;
+            yield return null;
+            yield return null;
+            Assert.AreEqual("LoadScreen", Nav.Screens.Top.name, "too much loot: what stays behind?");
+            Assert.IsTrue(mover.Paused, "the caravan waits for the answer");
+            Assert.IsTrue(Nav.Back(), "Esc does not get round it");
+            Assert.AreEqual("LoadScreen", Nav.Screens.Top.name);
+            Nav.AutoLoad();
+            yield return new WaitForSecondsRealtime(0.4f);
+            yield return Snap("8b_load");
+            Assert.AreEqual(3, GameState.Instance.Bag.Count, "Auto-Load leaves the iron ingot");
+            Assert.AreEqual(6, GameState.Instance.Bag.Weight);
+            Nav.KeepLoad();
+            Assert.AreEqual(0, Nav.Screens.Count);
             yield return Until(() => GameState.Instance.CurrentCity == "Tuzla");
             Assert.AreEqual("Tuzla", GameState.Instance.CurrentCity, "the trip goes on after the fight");
             Assert.IsNull(GameState.Instance.TripTo);
@@ -436,7 +449,7 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
-        public IEnumerator PassedOverQuest_IsNotMixedUpWithTheNextOneLikeIt()
+        public IEnumerator PassedOverClient_DoesNotStandInLineTwice()
         {
             SceneManager.LoadScene(SceneNames.Boot);
             yield return WaitForScene(SceneNames.Inn);
@@ -445,18 +458,17 @@ namespace Game.Tests.PlayMode
             yield return null;
             yield return WaitForScene(SceneNames.Inn);
 
-            // Always the last in the line: the first client is still waiting when he comes back with a new quest.
-            for (int i = 0; i < 3; i++)
+            // Always the last in the line: the first client is still waiting when his turn comes round again.
+            for (int i = 0; i < 6; i++)
             {
+                for (int a = 0; a < state.Inn.Count; a++)
+                    for (int b = a + 1; b < state.Inn.Count; b++)
+                        Assert.AreNotEqual(state.Inn[a].Title, state.Inn[b].Title, "delivery " + i);
                 Assert.IsTrue(state.TakeQuest(state.Inn.Count - 1));
-                state.Arrive(state.Inn.Active.Destination);
+                state.Arrive(state.Active.Destination);
+                state.CurrentCity = SceneNames.HomeCity;
             }
-            int last = state.Inn.Count - 1;
-            Assert.AreEqual(2, last);
-            Assert.AreEqual(state.Inn[1].Title, state.Inn[last].Title, "the same client twice");
-            Assert.AreNotSame(state.Inn[1], state.Inn[last]);
-            Assert.IsTrue(state.TakeQuest(last));
-            Assert.AreEqual(2, state.Inn.Count, "only one of them was taken");
+            Assert.AreEqual(3, state.Inn.Count, "every delivery brings someone");
             state.NewRun();
             yield return null;
             yield return WaitForScene(SceneNames.Inn);
@@ -488,7 +500,7 @@ namespace Game.Tests.PlayMode
             if (shot != null)
                 yield return Snap(shot);
             Assert.IsTrue(state.TakeQuest());
-            Assert.IsTrue(state.Inn.Active.Vip, "the envoy jumped the queue");
+            Assert.IsTrue(state.Active.Vip, "the envoy jumped the queue");
         }
 
         private static IEnumerator ToAmbush(string city)
@@ -509,7 +521,7 @@ namespace Game.Tests.PlayMode
             yield return WaitForScene(SceneNames.Inn);
             GameState state = GameState.Instance;
 
-            // Run 1: the envoy, flee the ambush, reach Tuzla → victory.
+            // Run 1: the envoy, flee the ambush, reach Tuzla → a rich reward, and the run goes on.
             yield return VipRun(state, "14_inn_vip");
             yield return null;
             yield return Snap("14b_inn_vip_taken");
@@ -526,9 +538,11 @@ namespace Game.Tests.PlayMode
             yield return Until(() => input.AmbushShown, 15f);
             input.Flee();
             Assert.AreEqual(1, state.Cargo);
-            yield return Until(() => state.Ended != null, 15f);
-            Assert.AreEqual("Zafer!", state.Ended, "the envoy made it before the Blood Moon");
-            yield return Snap("17_victory");
+            int gold = state.Gold;
+            yield return Until(() => state.CurrentCity == "Tuzla", 15f);
+            Assert.AreEqual(gold + 120, state.Gold, "the envoy made it before the Blood Moon");
+            Assert.IsNull(state.Active);
+            Assert.IsNull(state.Ended, "the envoy alone does not win the run");
 
             // Run 2: fight, Auto-Arrange, the leader falls.
             yield return VipRun(state);
@@ -572,7 +586,7 @@ namespace Game.Tests.PlayMode
             Assert.IsTrue(Object.FindAnyObjectByType<WorldMapInput>().TravelTo(WorldMapInput.FindCity("Tuzla")));
             yield return null;
             yield return Snap("21a_vip_storm_warning");
-            state.QuestTravelled = state.Inn.Active.Deadline + 1;
+            state.QuestTravelled = state.Active.Deadline + 1;
             Assert.IsTrue(state.CheckLost());
             yield return Snap("21_blood_moon");
             state.NewRun();
