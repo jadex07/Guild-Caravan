@@ -158,7 +158,7 @@ namespace Game.Editor
                 LootAsset("GoblinDagger", "Goblin Hançeri", 12, 2),
                 LootAsset("SilverRing", "Gümüş Yüzük", 30, 1),
                 LootAsset("ImpHorn", "İmp Boynuzu", 25, 3),
-                LootAsset("IronIngot", "Demir Külçe", 15, 8)
+                LootAsset("IronIngot", "Demir Külçe", 40, 8)
             };
             EditorUtility.SetDirty(e);
             AssetDatabase.SaveAssets();

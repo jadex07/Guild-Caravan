@@ -68,6 +68,11 @@ Update'te çöp yok, veri ScriptableObject'te, testsiz merge yok, her koleksiyon
 - [x] **Fırtına sorusu:** "Devam et" (yol yarı hız, Kanlı Ay'dan iki kat düşer, %50 bir vagon) ya da "Dolaş" (`RoutePlanner.FromTheRoad`: iki uçtan Dijkstra, kısaysa olduğu yerden geri döner)
 - [x] **Rastgele yol olayları:** ihtimaller `Resources/RoadOdds.asset` (`RoadOddsData`); pusu %70, fırtına %50; yaralı yolcu ve tüccar her yolculuktan sonra başka yola geçer, figürleri de taşınır. Testler `FixedOdds()` ile sabitler
 - [x] Asker ekranında menzilli askerlerin hangi şehirde satıldığı yazar
+- [x] **Her yerde görev:** her şehrin kendi `InnQueue` sırası (`GameState.Line`), taşınan görev `GameState.Active`; teslimde yeni görev, görevin alındığı yere gelir
+- [x] **Her yerde pazar:** `Resources/Trade.asset` (`TradeData`): şehirlerin malları, görevleri, vagon fiyatı, Büyük Sipariş. Mal yapıldığı yerde %60 fiyatına; aynı şehirde alış = satış
+- [x] **Vagonlar:** vagon başına 4 yük, 3 ile başlar, en fazla 6 (80 altın); görev alınca vagonlar artık bedava tamamlanmaz
+- [x] **Yük seçme:** ganimet ya da kaybedilen vagon yüzünden yük sığmazsa haritada "Vagonlara Sığmıyor" ekranı; "Otomatik Yükle" = greedy Auto-Load
+- [x] **Yeni bitiş – Büyük Sipariş:** `Verdict.Won`: dört şehrin malı aynı anda Han'da; elçi teslimi artık oyunu bitirmez; Kanlı Ay süresi 120 → 160 birim (fırtına + yaralı yolcu tek başına kaybettirmesin)
 - [ ] **Ek (README dışı, sonra):** `CityData` (seed) + `CityBuilder`, kaydet/yükle, ana menü, build
 
 ## Bilinen küçük işler

@@ -6,7 +6,7 @@
 
 ## 🎯 High Concept
 
-**Guild Caravan**, şehirler arasında yük ve yolcu taşıyan bir lonca kervanını yönettiğin **3D izometrik, fareyle oynanan (point & click)** bir strateji-macera oyunudur. Oyuncu handa görevleri seçip kervanını hazırlar, dünya haritasında gideceği şehre tıklar ve yolculuk boyunca karşısına çıkan olaylarda karar verir: pusudan kaç ya da savaş, mağaraya gir ya da yoluna devam et. Savaşlar **sıra tabanlıdır**; kervanın dizilişi savaşın gidişatını belirler ve **Zaman Rünü** son hamleleri geri almayı sağlar.
+**Guild Caravan**, şehirler arasında yük ve yolcu taşıyan bir lonca kervanını yönettiğin **3D izometrik, fareyle oynanan (point & click)** bir strateji-macera oyunudur. Oyuncu handa ve şehirlerde görev seçer, mal ve vagon alıp kervanını hazırlar, dünya haritasında gideceği şehre tıklar ve yolculuk boyunca karşısına çıkan olaylarda karar verir: pusudan kaç ya da savaş, mağaraya gir ya da yoluna devam et. Savaşlar **sıra tabanlıdır**; kervanın dizilişi savaşın gidişatını belirler ve **Zaman Rünü** son hamleleri geri almayı sağlar.
 
 ---
 
@@ -17,7 +17,7 @@
   * **Mağara:** *Gir* → oda oda ilerleyen kısa bir bölüm; her odada savaş ya da seçim, her odadan sonra "devam / çık" kararı, sonunda ekstra ganimet. *Girme* → yola devam.
   * **Diğer olaylar:** köprü bekçisi (öde / dolaş), yaralı yolcu (kervana al / bırak), gezgin tüccar (takas), fırtına (*Devam et* → yavaşlarsın, vagon kaybedebilirsin / *Dolaş* → rota yeniden hesaplanır, gerekirse olduğun yerden geri dönersin). Pusu ve fırtına her yolculukta şansa bağlıdır; yaralı yolcu ve tüccar her yolculuktan sonra başka bir yola geçer.
 * **Sıra Tabanlı Savaş:** Birimler hız sırasına göre hamle yapar (`TurnQueue`) → Kervan dizilişi önemlidir: öndeki birimler ilk darbeyi alır; savaştan önce diziyi bölebilir veya ters çevirebilirsin (`CaravanChain`) → Hatalı hamleyi **Zaman Rünü** ile geri al (`RingBufferDeque`).
-* **Makro Döngü (Han & Lonca):** Hedef hana ulaş → Sırada bekleyen yolcu/görevleri ve öncelikli VIP elçilerini kervana kat (`InnQueue`, `MinHeap`) → Lonca Pazarında ganimeti sat, partiyi ve yükü otomatik sırala (`Auto-Arrange`, `Auto-Load`) → Kervanı güçlendirip daha riskli ve yüksek ödüllü bir sonraki rotaya çık.
+* **Makro Döngü (Han & Lonca):** Han ya da şehre ulaş → Sırada bekleyen yolcu/görevlerden birini ve öncelikli VIP elçilerini kervana kat (`InnQueue`, `MinHeap`; her şehrin kendi sırası var) → Lonca Pazarında o şehrin malını ucuza al, başka yerde sat, vagon al (`GuildMarketBoard`) → Yük sığmazsa neyin kalacağını seç ya da otomatik yükle (`Auto-Load`), partiyi sırala (`Auto-Arrange`) → Kervanı güçlendirip daha riskli ve yüksek ödüllü bir sonraki rotaya çık.
 
 ---
 
@@ -25,12 +25,12 @@
 
 ### Kontroller (PC — Fare öncelikli, klavye kısayollu)
 * **`Sol Tık`**: Haritada şehir seçme, olay seçeneklerini seçme, savaşta hamle ve hedef seçme, han/lonca etkileşimi
-* **Sol üst Görev Tablosu**: Hangi yükün/yolcunun hangi şehre ve ne zamana kadar gideceğini gösterir; handa bir göreve tıklayınca o görev seçilir, **Görevi Al** onu kervana verir
+* **Sol üst Görev Tablosu**: Hangi yükün/yolcunun hangi şehre ve ne zamana kadar gideceğini gösterir; handa ve şehirde bir göreve tıklayınca o görev seçilir, **Görevi Al** onu kervana verir (aynı anda tek görev). Altındaki **Büyük Sipariş** kutusu hangi malların kervanda olduğunu gösterir
 * **`Q`**: Diziliş ekranında kervanı seçili birimden **bölme (`SplitAfter`)** ve parçaları tekrar **birleştirme (`Concat`)**
 * **`R`**: Kervan dizilişini **ters çevirme (`Reverse`)**
 * **`Z`** *(savaşta)*: **Zaman Rünü** — son hamleyi geri alma; savaş başına sınırlı hak (`RingBufferDeque`)
 * **`Ctrl + Z` / `Ctrl + Y`**: Diziliş editöründe değişiklik geri alma ve yineleme (`ArrayStack + Command`)
-* **`Tab` / `Esc`**: Lonca Pazarı sıralama tablosu ve menü geri geçmişi (`UIScreenStack`)
+* **`Tab` / `Esc`**: Lonca Pazarı (handa ve şehirlerde: mal al/sat, vagon al, yükü sütuna göre sırala) ve menü geri geçmişi (`UIScreenStack`)
 
 ### Temel Mekanikler (Oynanabilir Vertical Slice)
 * Birim eklenebilen, araya birim alınabilen, bölünüp birleşebilen ve ters dönebilen **Kervan Zinciri (`DoublyLinkedList`)**
@@ -40,16 +40,17 @@
 * Hız sırasına göre işleyen **sıra tabanlı savaş** ve son 10 hamleyi tutan, sıfır-GC **Zaman Rünü**
 * Handan ve şehirlerden **asker alma / kovma**: oyun yalnızca Lider Şövalye ile başlar, parti 6 kişiye kadar büyür; 3 kişiyi geçince düşmanlar da çoğalır
 * **Yolculuk ücreti:** her yolculuğun sonunda askerlere ücret ödenir, altın yetmezse en son alınan asker kervandan ayrılır
+* **Ticaret ve vagonlar:** her şehir kendi malını ucuza satar, başka yerde tam fiyatına gider; her vagon 4 yük taşır, 3 vagonla başlanır, pazardan 6'ya kadar alınır. Kaybedilen vagon yeniden satın alınır, yükü sığmazsa neyin kalacağını oyuncu seçer
 * Çoklu sıralama algoritmalı **Lonca Pazarı** ve geri alınabilir kervan diziliş editörü
 
 ---
 
 ## 🏆 Win / Lose Conditions (Kazanma & Kaybetme Koşulları)
 
-* **Kazanma Koşulu (Win):** Lider şövalye ve **en az 1 hayatta kalan yük/görev birimi (veya VIP Kraliyet Elçisi)** ile hedef şehre ulaşıp teslimatı bitirmek.
+* **Kazanma Koşulu (Win) — Büyük Sipariş:** Loncanın istediği dört malı (Tuzla'dan Tuz Çuvalı, Demirgeçit'ten Demir Külçe, Yeşilvadi'den Şifalı Ot, Kumkale'den Kumaş Topu) Lider Şövalye ile **aynı anda** Han'a getirmek. Toplam ağırlık 20 olduğundan en az 5 vagon gerekir. VIP elçi yüksek ödüllü bir görevdir, tek başına oyunu bitirmez.
 * **Kaybetme Koşulu (Lose):**
   * **Lider Şövalye'nin canının sıfırlanması**, veya
-  * **Tüm yük/görev birimlerinin pusularda yok olması** (teslim edilecek kervanın kalmaması), veya
+  * **Tüm yük vagonlarının yolda kaybedilmesi** (pusu ya da fırtına), veya
   * Zamanlı kritik olaylarda (örn. **Kanlı Ay / VIP teslim süresi**) sürenin dolması.
 
 ---
@@ -82,7 +83,7 @@
 | Oyuncunun Gördüğü | Geliştiricinin Yazdığı | Sınıf |
 |---|---|---|
 | Bölünebilen, araya birim eklenebilen, savaş öncesi ters çevrilebilen kahraman & yük kervanı | Doubly Linked List (`SplitAfter`, `Concat`, `Reverse`) | `CaravanChain` |
-| Handa bekleyen görev/yolcu sırası, savaşta hamle sırası, düşman dalgaları | Queue (Circular Buffer) | `InnQueue`, `TurnQueue` |
+| Handa ve şehirlerde bekleyen görev/yolcu sırası, savaşta hamle sırası, düşman dalgaları | Queue (Circular Buffer) | `InnQueue`, `TurnQueue` |
 | Diziliş editöründe Ctrl+Z / Ctrl+Y, menü Geri tuşu, efekt havuzu | Stack + Command Pattern (`ArrayStack<T>`) | `FormationEditHistory`, `UIScreenStack`, `ObjectPool` |
 | **Zaman Rünü:** Savaşta son 10 hamleyi kaydedip geri alma (zero-GC) | Fixed-Capacity Ring Buffer (Deque) | `TimeRune` |
 | Lonca pazarı tablosu, çanta ekleme, parti `Auto-Arrange`, ganimet `Auto-Load`, liderlik tablosu, Top 5 rota | Insertion, Merge, Hybrid Quick, Linked-List Merge, Greedy, Heap Partial Sort | `GuildMarketBoard` |
@@ -97,7 +98,7 @@
 * **Pure C# Çekirdek:** `Game.Collections` ve `Game.Simulation` assembly'leri `noEngineReferences: true` ile Unity bağımlılığı olmadan çalışır.
 * **İnce MonoBehaviour Katmanı:** `Game.Runtime` yalnızca girdi, görsel ve yaşam döngüsü köprüsüdür.
 * **Zero-GC Hedefi:** `Update` içinde `new`, LINQ, boxing ve string birleştirme yok.
-* **Veri Asset'te Yaşar:** Birim, ganimet, şehir, yol, olay ve düşman dalgası tanımları `ScriptableObject` olarak tutulur.
+* **Veri Asset'te Yaşar:** Birim, ganimet/mal, şehir, yol, olay, düşman dalgası, görev ve ticaret (`Resources/Trade.asset`) tanımları `ScriptableObject` olarak tutulur.
 * **Testsiz Merge Yok:** Her koleksiyon PR'ı EditMode/PlayMode birim testleri ve Big-O notu ile gelir; `main` branch'ine doğrudan push yapılmaz.
 
 ---

@@ -9,11 +9,11 @@ using UnityEngine.UI;
 namespace Game.Runtime
 {
     /// <summary>
-    /// Persistent HUD: gold, wagons and place on a wooden bar, the quest board under it (the inn's line and the carried
-    /// quest; click one at the inn to pick it), the one navigation button <see cref="SceneFlow"/> asks for, and the menu (Esc),
+    /// Persistent HUD: gold, wagons and place on a wooden bar, the quest board under it (the town's line and the carried
+    /// quest; click one in the line to pick it), the guild's Great Order, the one navigation button <see cref="SceneFlow"/> asks for, and the menu (Esc),
     /// whose screens stack on a <see cref="UIScreenStack"/> so Esc / Geri goes back one screen at a time.
     /// </summary>
-    public sealed class SceneNav : MonoBehaviour
+    public sealed partial class SceneNav : MonoBehaviour
     {
         private Text goldText, cargoText, cityText;
         private Button button;
@@ -37,18 +37,9 @@ namespace Game.Runtime
         private Quest picked;           // the quest "Görevi Al" will take
         private GameObject marker;      // gold frame and arrow on the picked quest
         private readonly UIScreenStack screens = new UIScreenStack();
-        private GameObject menuScreen, controlsScreen, marketScreen, boardScreen, marketButton, endScreen, shade, recruitScreen, recruitButton;
+        private GameObject menuScreen, controlsScreen, boardScreen, marketButton, endScreen, shade, recruitScreen, recruitButton;
         private Text endTitle, endReason;
         private Image endArt;
-
-        // Guild market table: one row per bag slot shown, sorted by a clicked column.
-        private const int MarketRows = 8;
-        private readonly Text[] rowName = new Text[MarketRows], rowPrice = new Text[MarketRows], rowWeight = new Text[MarketRows];
-        private readonly GameObject[] marketRow = new GameObject[MarketRows];
-        private readonly Text[] headers = new Text[3];
-        private static readonly string[] HeaderNames = { "Eşya", "Fiyat", "Ağırlık" };
-        private Text marketEmpty, marketLoad, marketValue;
-        private RectTransform marketFill;
 
         private const int LeaderRows = 5;
         private readonly GameObject[] leaderRow = new GameObject[LeaderRows];
@@ -66,9 +57,6 @@ namespace Game.Runtime
         private GameObject soldiersNone;
         private RecruitData recruits;
         private RecruitData.Offer[] offers = new RecruitData.Offer[0];
-        private int sortColumn = 1;
-        private bool sortDescending = true;
-
         public UIScreenStack Screens => screens;
         private Text buttonText;
         private string target;
@@ -112,6 +100,7 @@ namespace Game.Runtime
             marker = MakeMarker(innLine.transform);
             takeQuest = UIKit.MakeButton(innLine.transform, "TakeQuest", topLeft, new Vector2(24f, -224f), new Vector2(220f, 52f), "Görevi Al", TakeQuest, ButtonLook.Green, look.quest);
 
+            MakeOrder(root);
             MakeMenu();
 
             if (FindAnyObjectByType<EventSystem>() == null)
@@ -140,11 +129,12 @@ namespace Game.Runtime
             Keyboard keys = Keyboard.current;
             if (keys != null && keys.escapeKey.wasPressedThisFrame && !Back())
                 OpenMenu();
-            if (keys != null && keys.tabKey.wasPressedThisFrame && sceneName == SceneNames.City)
+            if (keys != null && keys.tabKey.wasPressedThisFrame && InTown)
             {
                 if (screens.Top == marketScreen) Back();
-                else OpenMarket();
+                else if (screens.Count == 0) OpenMarket(); // not over a screen that shows the gold it spends
             }
+            AskForLoad();
             shade.SetActive(screens.Count > 0 || GameState.Instance.Ended != null);
 
             GameState state = GameState.Instance;
@@ -159,9 +149,10 @@ namespace Game.Runtime
                 navDirty = true;
             }
 
-            InnQueue inn = state.Inn;
-            if (inn.Count != shownQueued || inn.Active != shownActive || navDirty)
-                RefreshBoard(inn);
+            InnQueue line = state.Line(state.CurrentCity);
+            if (line.Count != shownQueued || state.Active != shownActive || navDirty)
+                RefreshBoard(line);
+            RefreshOrder();
 
             bool moving = caravan != null && caravan.IsMoving;
             if (moving != shownMoving)
@@ -175,13 +166,14 @@ namespace Game.Runtime
 
             bool show = SceneFlow.TryGetAction(sceneName, shownCity, moving, out string label, out target) && state.Ended == null;
             button.gameObject.SetActive(show);
-            marketButton.SetActive(sceneName == SceneNames.City);
-            // The inn has no market: the recruit button takes its place.
-            recruitButton.SetActive(sceneName == SceneNames.City || sceneName == SceneNames.Inn);
-            ((RectTransform)recruitButton.transform).anchoredPosition = new Vector2(sceneName == SceneNames.Inn ? -396f : -690f, -16f);
+            marketButton.SetActive(InTown);
+            recruitButton.SetActive(InTown);
             if (show)
                 buttonText.text = label;
         }
+
+        /// <summary>At the inn or in a town: quests, the market and soldiers are at hand.</summary>
+        private bool InTown => sceneName == SceneNames.City || sceneName == SceneNames.Inn;
 
         /// <summary>Follows the current navigation action. Public so tests can press the button.</summary>
         public void Go()
@@ -198,12 +190,6 @@ namespace Game.Runtime
         {
             if (GameState.Instance.Ended == null)
                 screens.Push(screen);
-        }
-
-        public void OpenMarket()
-        {
-            RefreshMarket();
-            Open(marketScreen);
         }
 
         /// <summary>The soldiers this city, or the inn, offers.</summary>
@@ -286,49 +272,6 @@ namespace Game.Runtime
             Open(boardScreen);
         }
 
-        /// <summary>Market column click: the same column again flips the direction.</summary>
-        public void SortMarket(int column)
-        {
-            sortDescending = column == sortColumn ? !sortDescending : column != 0;
-            sortColumn = column;
-            GuildMarketBoard bag = GameState.Instance.Bag;
-            if (column == 0) bag.SortBy(sortDescending ? GuildMarketBoard.ByNameDesc : GuildMarketBoard.ByNameAsc);
-            else if (column == 1) bag.SortBy(sortDescending ? GuildMarketBoard.ByPriceDesc : GuildMarketBoard.ByPriceAsc);
-            else bag.SortBy(sortDescending ? GuildMarketBoard.ByWeightDesc : GuildMarketBoard.ByWeightAsc);
-            RefreshMarket();
-        }
-
-        /// <summary>Sells the loot on a market row.</summary>
-        public void Sell(int row)
-        {
-            GameState state = GameState.Instance;
-            if (row < 0 || row >= state.Bag.Count)
-                return;
-            state.Gold += state.Bag.RemoveAt(row).Price;
-            RefreshMarket();
-        }
-
-        private void RefreshMarket()
-        {
-            GuildMarketBoard bag = GameState.Instance.Bag;
-            for (int c = 0; c < headers.Length; c++)
-                headers[c].text = HeaderNames[c] + (c == sortColumn ? (sortDescending ? " ↓" : " ↑") : "");
-            for (int i = 0; i < MarketRows; i++)
-            {
-                bool has = i < bag.Count;
-                marketRow[i].SetActive(has);
-                if (!has)
-                    continue;
-                rowName[i].text = bag[i].Name;
-                rowPrice[i].text = bag[i].Price.ToString();
-                rowWeight[i].text = bag[i].Weight.ToString();
-            }
-            marketEmpty.gameObject.SetActive(bag.Count == 0);
-            marketLoad.text = "Yük: " + bag.Weight + " / " + bag.Capacity;
-            marketFill.anchorMax = new Vector2(Mathf.Clamp01((float)bag.Weight / bag.Capacity), 1f);
-            marketValue.text = "Toplam değer: " + bag.Value + " altın";
-        }
-
         /// <summary>The run is over: shows why, with a button for a new run.</summary>
         public void ShowEnd(string title, string reason, bool won)
         {
@@ -344,7 +287,12 @@ namespace Game.Runtime
         public void HideEnd() => endScreen.SetActive(false);
 
         /// <summary>Esc / Geri: closes the top menu screen; false when none is open.</summary>
-        public bool Back() => screens.Pop();
+        public bool Back()
+        {
+            if (screens.Top == loadScreen && loadScreen != null)
+                return true; // what is put down is lost for good: only "Yola Devam" says so
+            return screens.Pop();
+        }
 
         private void MakeMenu()
         {
@@ -372,6 +320,7 @@ namespace Game.Runtime
             MakeLeaderboard(root);
             MakeEnd(root);
             MakeMarket(root);
+            MakeLoad(root);
             MakeRecruits(root);
         }
 
@@ -382,12 +331,12 @@ namespace Game.Runtime
             float y = -112f;
             Group(s, 56f, ref y, "Yolculuk",
                 ("Şehre tıkla", "Kervan yola çıkar", 1),
-                ("Görevi Al", "Handa tıklayıp seçtiğin görevi alır; hedefe varınca altın verir", 2),
+                ("Görevi Al", "Handa ve şehirde tıklayıp seçtiğin görevi alır; hedefe varınca altın verir", 2),
                 ("Asker Al", "Handa ve şehirde; en fazla " + GameState.MaxHired + " asker. Her yolculuk sonunda ücret alırlar", 2),
                 ("Esc", "Menü ya da bir önceki ekran", 1));
             Group(s, 56f, ref y, "Kazanmak için",
-                ("Hedef", "VIP elçiyi Kanlı Ay dolmadan teslim et", 2),
-                ("Kaybedersin", "Lider Şövalye düşerse ya da 3 vagon da giderse", 2),
+                ("Büyük Sipariş", "Dört malı aynı anda Han'a getir; en az 5 vagon gerekir", 2),
+                ("Kaybedersin", "Lider Şövalye düşerse, son vagon giderse ya da elçi Kanlı Ay'a yetişmezse", 3),
                 ("İpucu", "Çok duraklı rotada fırtına çıkabilir: elçiyi şehir şehir götür", 2));
             y = -112f;
             Group(s, 600f, ref y, "Diziliş",
@@ -400,8 +349,9 @@ namespace Game.Runtime
                 ("Dosta tıkla", "Yanındaki dostla yer değiştirir", 1),
                 ("Z", "Zaman Rünü: son hamleyi geri sarar", 1));
             Group(s, 600f, ref y, "Lonca Pazarı",
-                ("Tab", "Şehirde pazarı açar", 1),
-                ("Sütun başlığı", "Tabloyu ona göre sıralar", 1));
+                ("Tab", "Handa ve şehirde pazarı açar", 1),
+                ("Sütun başlığı", "Yükü ona göre sıralar", 1),
+                ("Vagon", "Her vagon " + Verdict.WagonLoad + " yük taşır; en fazla " + Verdict.MaxCargo, 1));
             BackButton(s);
         }
 
@@ -451,49 +401,6 @@ namespace Game.Runtime
             UIKit.Line(endScreen.transform, 560f, -200f, 400f);
             endReason = UIKit.TextAt(endScreen.transform, 520f, -224f, 480f, 180f, 26, TextAnchor.UpperCenter, look.ink, look.body);
             UIKit.MakeButton(endScreen.transform, "Restart", new Vector2(0f, 0f), new Vector2(610f, 74f), new Vector2(300f, 72f), "Yeniden Başla", () => GameState.Instance.NewRun(), ButtonLook.Green, fontSize: 26);
-        }
-
-        private void MakeMarket(Transform root)
-        {
-            marketScreen = UIKit.Screen(root, "MarketScreen", new Vector2(960f, 740f), "Lonca Pazarı");
-            Transform s = marketScreen.transform;
-            UITheme look = UIKit.Theme;
-            float[] colX = { 50f, 490f, 670f };
-            float[] colW = { 432f, 172f, 130f };
-            for (int c = 0; c < 3; c++)
-            {
-                int column = c;
-                Image head = UIKit.Band(s, colX[c], -112f, colW[c], 44f, 0.38f);
-                Button b = head.gameObject.AddComponent<Button>();
-                UIKit.Tint(b);
-                b.onClick.AddListener(() => SortMarket(column));
-                headers[c] = UIKit.Label(head.transform, 22, TextAnchor.MiddleLeft, look.ink, look.bold);
-                ((RectTransform)headers[c].transform).offsetMin = new Vector2(14f, 0f);
-            }
-            for (int i = 0; i < MarketRows; i++)
-            {
-                Transform row = Row(s, 50f, -162f - i * 52f, 860f, 50f, i);
-                marketRow[i] = row.gameObject;
-                rowName[i] = UIKit.TextAt(row, 14f, 0f, 410f, 50f, 22, TextAnchor.MiddleLeft, look.ink, look.body);
-                UIKit.Icon(row, look.coin, 452f, -9f, 32f);
-                rowPrice[i] = UIKit.TextAt(row, 492f, 0f, 110f, 50f, 22, TextAnchor.MiddleLeft, look.ink, look.bold);
-                UIKit.Icon(row, look.weight, 632f, -9f, 32f);
-                rowWeight[i] = UIKit.TextAt(row, 672f, 0f, 70f, 50f, 22, TextAnchor.MiddleLeft, look.ink, look.bold);
-                int at = i;
-                UIKit.MakeButton(row, "Sell", new Vector2(0f, 1f), new Vector2(752f, -3f), new Vector2(104f, 44f), "Sat", () => Sell(at), ButtonLook.Green, fontSize: 20);
-            }
-            marketEmpty = UIKit.TextAt(s, 50f, -300f, 860f, 60f, 24, TextAnchor.MiddleCenter, look.inkMuted, look.body);
-            marketEmpty.text = "Çanta boş — pusuları yenince ganimet düşer.";
-
-            UIKit.Line(s, 56f, -590f, 848f);
-            UIKit.Icon(s, look.weight, 58f, -612f, 40f);
-            marketLoad = UIKit.TextAt(s, 108f, -604f, 170f, 30f, 22, TextAnchor.MiddleLeft, look.ink, look.bold);
-            Image track = UIKit.Panel(s, "Load", new Vector2(0f, 1f), new Vector2(108f, -640f), new Vector2(220f, 14f), look.ink);
-            Image fill = UIKit.Panel(track.transform, "Fill", Vector2.zero, Vector2.zero, Vector2.zero, look.gold);
-            marketFill = fill.rectTransform;
-            UIKit.Stretch(marketFill);
-            marketValue = UIKit.TextAt(s, 356f, -612f, 330f, 40f, 22, TextAnchor.MiddleLeft, look.ink, look.bold);
-            BackButton(s, new Vector2(1f, 0f), -260f);
         }
 
         private const float RecruitWidth = 1440f, SoldiersX = 942f, SoldiersWidth = 448f;
@@ -558,14 +465,16 @@ namespace Game.Runtime
         private void BackButton(Transform screen, Vector2 anchor, float x) =>
             UIKit.MakeButton(screen, "Back", anchor, new Vector2(x, 46f), new Vector2(220f, 60f), "Geri", () => Back(), fontSize: 24);
 
-        /// <summary>Inn: the caravan takes the picked quest. Public so tests can press it.</summary>
-        public void TakeQuest() => GameState.Instance.TakeQuest(PickedPlace(GameState.Instance.Inn));
+        private static InnQueue LineHere => GameState.Instance.Line(GameState.Instance.CurrentCity);
 
-        /// <summary>Inn: picks the quest on a row of the board; "Görevi Al" takes it.</summary>
+        /// <summary>The caravan takes the picked quest. Public so tests can press it.</summary>
+        public void TakeQuest() => GameState.Instance.TakeQuest(PickedPlace(LineHere));
+
+        /// <summary>Picks the quest on a row of the board; "Görevi Al" takes it.</summary>
         public void PickQuest(int row)
         {
-            InnQueue inn = GameState.Instance.Inn;
-            if (inn.Active != null || row < 0 || row >= inn.Count)
+            InnQueue inn = LineHere;
+            if (GameState.Instance.Active != null || row < 0 || row >= inn.Count)
                 return;
             picked = inn[row];
             RefreshBoard(inn);
@@ -580,28 +489,35 @@ namespace Game.Runtime
             return 0;
         }
 
-        private void RefreshBoard(InnQueue inn)
+        private void RefreshBoard(InnQueue line)
         {
-            shownQueued = inn.Count;
-            shownActive = inn.Active;
+            Quest active = GameState.Instance.Active;
+            shownQueued = line.Count;
+            shownActive = active;
             board.gameObject.SetActive(sceneName != SceneNames.Battle && sceneName != SceneNames.Boot);
-            bool atInn = sceneName == SceneNames.Inn, free = inn.Active == null;
-            Fill(carried, inn.Active, atInn ? "Görev yok — listeden seç" : "Görev yok — handan al");
-            innLine.SetActive(atInn);
-            takeQuest.gameObject.SetActive(free && inn.Count > 0);
-            if (atInn)
+            bool free = active == null;
+            Fill(carried, active, InTown ? "Görev yok — listeden seç" : "Görev yok — handan ya da şehirden al");
+            innLine.SetActive(InTown);
+            takeQuest.gameObject.SetActive(free && line.Count > 0);
+            if (InTown)
             {
-                innLineTitle.text = inn.Count == 0 ? "Handa bekleyen yok" : free ? "Almak istediğin göreve tıkla" : "Handa sırada bekleyenler";
+                innLineTitle.text = line.Count == 0 ? "Burada bekleyen yok" : free ? "Almak istediğin göreve tıkla" : "Burada sırada bekleyenler";
                 for (int i = 0; i < QueueShown; i++)
                 {
-                    queue[i].Root.SetActive(i < inn.Count);
+                    queue[i].Root.SetActive(i < line.Count);
                     queue[i].Pick.interactable = free;
-                    if (i < inn.Count)
-                        Fill(queue[i], inn[i], null);
+                    if (i < line.Count)
+                        Fill(queue[i], line[i], null);
                 }
-                PlaceMarker(free && inn.Count > 0 ? queue[PickedPlace(inn)].Root.transform : null);
+                PlaceMarker(free && line.Count > 0 ? queue[PickedPlace(line)].Root.transform : null);
             }
-            board.rectTransform.sizeDelta = new Vector2(BoardWidth, !atInn ? 66f : free ? 294f : 232f);
+            // As tall as the line is long, with the button under it.
+            int rows = Mathf.Min(line.Count, QueueShown);
+            float height = !InTown ? 66f : 103f + rows * 43f + (free && rows > 0 ? 62f : 0f);
+            ((RectTransform)takeQuest.transform).anchoredPosition = new Vector2(24f, -95f - rows * 43f);
+            board.rectTransform.sizeDelta = new Vector2(BoardWidth, height);
+            orderBoard.rectTransform.anchoredPosition = new Vector2(16f, -80f - height - 8f);
+            orderBoard.gameObject.SetActive(board.gameObject.activeSelf);
         }
 
         private static void Fill(QuestRow row, Quest quest, string none)

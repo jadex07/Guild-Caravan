@@ -13,5 +13,5 @@ MonoBehaviour:
   m_Name: IronIngot
   m_EditorClassIdentifier: Game.Runtime::Game.Runtime.LootData
   displayName: "Demir K\xFCl\xE7e"
-  price: 15
+  price: 40
   weight: 8

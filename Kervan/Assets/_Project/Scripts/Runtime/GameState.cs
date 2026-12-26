@@ -15,8 +15,27 @@ namespace Game.Runtime
         public string CurrentCity = SceneNames.HomeCity;
         public int Gold = 100;
 
-        /// <summary>The inn's quest line and the quest the caravan carries.</summary>
-        public InnQueue Inn = new InnQueue();
+        /// <summary>The quest the caravan carries, or null: one at a time.</summary>
+        public Quest Active { get; private set; }
+
+        /// <summary>The quest lines, one per town of <see cref="TradeData.towns"/>, and which quest comes to each next.</summary>
+        private InnQueue[] lines;
+        private int[] nextArrival;
+        private static readonly InnQueue Nobody = new InnQueue();
+        /// <summary>The town whose line the carried quest came from; it gets the next one.</summary>
+        private string takenAt;
+
+        /// <summary>The quest line at the inn.</summary>
+        public InnQueue Inn => Line(SceneNames.HomeCity);
+
+        /// <summary>The quest line of <paramref name="city"/>; an empty one on the road.</summary>
+        public InnQueue Line(string city)
+        {
+            if (lines == null)
+                ClearLines();
+            int i = Trade.IndexOf(city);
+            return i < 0 ? Nobody : lines[i];
+        }
 
         /// <summary>A trip cut short by an ambush fight: where it was heading and where the caravan stood. Null when none.</summary>
         public string TripTo;
@@ -57,17 +76,36 @@ namespace Game.Runtime
             set => odds = value;
         }
 
+        private TradeData trade;
+        /// <summary>What every town sells and asks for, the prices and the guild's Great Order.</summary>
+        public TradeData Trade => trade != null ? trade : trade = Resources.Load<TradeData>("Trade");
+
         /// <summary>True with the given <paramref name="chance"/> (0–1).</summary>
         public bool Roll(float chance) => Luck.NextDouble() < chance;
 
         /// <summary>The party's marching order from the last fight (roster indices, front first); null before the first.</summary>
         public int[] Formation;
 
-        /// <summary>The caravan's loot; it can carry 12 weight.</summary>
-        public GuildMarketBoard Bag = new GuildMarketBoard(12);
+        /// <summary>The caravan's goods and loot; every wagon carries <see cref="Verdict.WagonLoad"/>.</summary>
+        public GuildMarketBoard Bag = new GuildMarketBoard(Verdict.StartCargo * Verdict.WagonLoad);
 
-        /// <summary>Cargo wagons the caravan still has; an ambush fled leaves one behind.</summary>
-        public int Cargo = Verdict.StartCargo;
+        /// <summary>What is to stay behind, while the player picks because the load is too heavy; null otherwise.</summary>
+        public GuildMarketBoard LeftBehind;
+
+        /// <summary>The caravan cannot go on: the load is too heavy, or the player is still picking what stays.</summary>
+        public bool PickingLoad => LeftBehind != null || Bag.Overloaded;
+
+        private int cargo = Verdict.StartCargo;
+        /// <summary>Cargo wagons the caravan has; an ambush fled leaves one behind, and its room with it.</summary>
+        public int Cargo
+        {
+            get => cargo;
+            set
+            {
+                cargo = value;
+                Bag.Capacity = Mathf.Max(0, value) * Verdict.WagonLoad;
+            }
+        }
 
         /// <summary>Road covered since the carried quest was taken, against its Blood Moon deadline.</summary>
         public float QuestTravelled;
@@ -106,17 +144,6 @@ namespace Game.Runtime
         /// <summary>Gold when the carried quest was taken, to work out what the trip earned.</summary>
         public int GoldAtTakeOff;
 
-        // Quests that come to the inn, in turn; each delivery brings the next one.
-        private static readonly Quest[] Arrivals =
-        {
-            new Quest("Tüccar Kerem", "Kumkale", 40),
-            new Quest("Elçi Leyla", "Tuzla", 60),
-            new Quest("Şifacı Nur", "Yesilvadi", 45),
-            new Quest("Kraliyet Elçisi", "Tuzla", 120, vip: true, deadline: 120),
-            new Quest("Demirci Ali", "Demirgecit", 50)
-        };
-        private int nextArrival;
-
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Create()
         {
@@ -125,15 +152,25 @@ namespace Game.Runtime
             var go = new GameObject("GameState");
             DontDestroyOnLoad(go);
             Instance = go.AddComponent<GameState>();
-            Instance.SeedInn();
+            Instance.SeedLines();
             go.AddComponent<SceneNav>();
         }
 
-        private void SeedInn()
+        private void ClearLines()
         {
-            nextArrival = 0;
-            for (int i = 0; i < 3; i++)
-                NextArrival();
+            lines = new InnQueue[Trade.towns.Length];
+            nextArrival = new int[lines.Length];
+            for (int i = 0; i < lines.Length; i++)
+                lines[i] = new InnQueue();
+        }
+
+        /// <summary>Fresh lines everywhere, each with its first quests.</summary>
+        private void SeedLines()
+        {
+            ClearLines();
+            foreach (TradeData.Town town in Trade.towns)
+                for (int i = 0; i < town.waiting; i++)
+                    NextArrival(town.city);
         }
 
         /// <summary>Starts a new run at the inn; the leaderboard stays.</summary>
@@ -141,7 +178,7 @@ namespace Game.Runtime
         {
             CurrentCity = SceneNames.HomeCity;
             Gold = 100;
-            Inn = new InnQueue();
+            Active = null;
             TripTo = TripNext = TripLast = null;
             TripMet = 0;
             StormRoad = -1;
@@ -151,7 +188,8 @@ namespace Game.Runtime
             Hired = new UnitData[0];
             WagesPaid = 0;
             Deserted = new UnitData[0];
-            Bag = new GuildMarketBoard(12);
+            Bag = new GuildMarketBoard(0);
+            LeftBehind = null;
             GoldAtTakeOff = 0;
             Cargo = Verdict.StartCargo;
             QuestTravelled = 0f;
@@ -161,20 +199,63 @@ namespace Game.Runtime
             CaveRoom = 0;
             CaveHp = null;
             CaveCleared = false;
-            SeedInn();
+            SeedLines();
             GetComponent<SceneNav>().HideEnd();
             SceneManager.LoadScene(SceneNames.Inn);
         }
 
-        /// <summary>The caravan takes the quest at <paramref name="place"/> in the inn's line (0: the front) with a full train of wagons.</summary>
+        /// <summary>The caravan takes the quest at <paramref name="place"/> in this town's line (0: the front), if it carries none.</summary>
         public bool TakeQuest(int place = 0)
         {
-            if (!Inn.Take(place))
+            if (Active != null)
                 return false;
+            Active = Line(CurrentCity).Take(place);
+            if (Active == null)
+                return false;
+            takenAt = CurrentCity;
             GoldAtTakeOff = Gold;
-            Cargo = Verdict.StartCargo;
             QuestTravelled = 0f;
             return true;
+        }
+
+        /// <summary>What <paramref name="good"/> costs, and brings, in the town the caravan is in: cheap where it is made.</summary>
+        public int PriceHere(Loot good) => Trade.PriceIn(CurrentCity, good);
+
+        /// <summary>Buys a piece of <paramref name="good"/>; false without the gold or the room.</summary>
+        public bool Buy(LootData good)
+        {
+            Loot piece = good.ToLoot();
+            int price = PriceHere(piece);
+            if (Gold < price || !Bag.Fits(piece))
+                return false;
+            Spend(price);
+            Bag.Add(piece);
+            return true;
+        }
+
+        /// <summary>Sells the piece at place <paramref name="i"/> of the load; returns what it brought.</summary>
+        public int SellAt(int i)
+        {
+            int price = PriceHere(Bag.RemoveAt(i));
+            Spend(-price);
+            return price;
+        }
+
+        /// <summary>Buys a wagon; false without the gold or with a full train.</summary>
+        public bool BuyWagon()
+        {
+            if (Gold < Trade.wagonPrice || Cargo >= Verdict.MaxCargo)
+                return false;
+            Spend(Trade.wagonPrice);
+            Cargo++;
+            return true;
+        }
+
+        /// <summary>Pays for goods and wagons (below zero: is paid); it leaves what the carried quest's trip earned as it is.</summary>
+        public void Spend(int gold)
+        {
+            Gold -= gold;
+            GoldAtTakeOff -= gold;
         }
 
         /// <summary>Hires a soldier, who joins at the back of the formation; false without the gold or the room.</summary>
@@ -231,7 +312,7 @@ namespace Game.Runtime
         /// <summary>Ends the run if a lose rule is met; true when it did.</summary>
         public bool CheckLost(bool leaderAlive = true)
         {
-            string reason = Verdict.LoseReason(leaderAlive, Cargo, QuestTravelled, Inn.Active != null ? Inn.Active.Deadline : 0);
+            string reason = Verdict.LoseReason(leaderAlive, Cargo, QuestTravelled, Active != null ? Active.Deadline : 0);
             if (reason != null)
                 End("Kervan Düştü", reason, false);
             return reason != null;
@@ -243,29 +324,54 @@ namespace Game.Runtime
             GetComponent<SceneNav>().ShowEnd(title, reason, won);
         }
 
-        private void NextArrival()
+        /// <summary>The next client joins the line of <paramref name="city"/>; its clients come round in turn.</summary>
+        private void NextArrival(string city)
         {
-            // A new Quest each time: one passed over can still be waiting when the same client comes round again.
-            Quest q = Arrivals[nextArrival];
-            Inn.Arrive(new Quest(q.Title, q.Destination, q.Reward, q.Vip, q.Deadline));
-            nextArrival = (nextArrival + 1) % Arrivals.Length;
+            int i = Trade.IndexOf(city);
+            if (i < 0 || Trade.towns[i].quests.Length == 0)
+                return;
+            TradeData.Client[] clients = Trade.towns[i].quests;
+            for (int tries = 0; tries < clients.Length; tries++)
+            {
+                TradeData.Client next = clients[nextArrival[i]];
+                nextArrival[i] = (nextArrival[i] + 1) % clients.Length;
+                if (Waits(next, lines[i]))
+                    continue; // passed over so far: nobody stands in line twice
+                lines[i].Arrive(next.ToQuest());
+                return;
+            }
         }
 
-        /// <summary>The caravan reached <paramref name="city"/>: hand over the quest if it was going there, then pay the soldiers. Returns the reward.</summary>
+        private static bool Waits(TradeData.Client client, InnQueue line)
+        {
+            for (int k = 0; k < line.Count; k++)
+                if (line[k].Title == client.title)
+                    return true;
+            return false;
+        }
+
+        /// <summary>The whole Great Order is on board: reaching the inn wins the run.</summary>
+        public bool OrderReady => Verdict.Won(Bag, Trade.OrderNames, Cargo);
+
+        /// <summary>
+        /// The caravan reached <paramref name="city"/>: hand over the quest if it was going there, pay the soldiers, and
+        /// at the inn see whether the Great Order is complete. Returns the reward.
+        /// </summary>
         public int Arrive(string city)
         {
             CurrentCity = city;
-            Quest quest = Inn.Active;
-            int reward = Inn.Deliver(city);
+            Quest quest = Active != null && Active.Destination == city ? Active : null;
+            int reward = quest != null ? quest.Reward : 0;
             Gold += reward;
             PayWages();
-            if (reward > 0)
+            if (quest != null)
             {
-                Runs.Add(new RunRecord(SceneNames.HomeCity + " → " + city + "  (" + quest.Title + ")", Gold - GoldAtTakeOff));
-                NextArrival();
-                if (Verdict.Won(quest, Cargo))
-                    End("Zafer!", quest.Title + " " + city + "'ya Lider Şövalye ve " + Cargo + " yük vagonuyla ulaştı.", true);
+                Active = null;
+                Runs.Add(new RunRecord(takenAt + " → " + city + "  (" + quest.Title + ")", Gold - GoldAtTakeOff));
+                NextArrival(takenAt);
             }
+            if (city == SceneNames.HomeCity && OrderReady)
+                End("Zafer!", "Büyük Sipariş tamamlandı!\n" + string.Join(", ", Trade.OrderNames) + "\nLider Şövalye ve " + Cargo + " yük vagonuyla Han'a ulaştı.", true);
             return reward;
         }
     }

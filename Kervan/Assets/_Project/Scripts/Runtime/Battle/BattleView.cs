@@ -328,7 +328,7 @@ namespace Game.Runtime
             return true;
         }
 
-        /// <summary>A won fight's loot goes into the bag; greedy Auto-Load leaves behind what no longer fits.</summary>
+        /// <summary>A won fight's loot goes into the wagons; if it is too much, the player picks on the map what stays.</summary>
         private void TakeLoot()
         {
             GuildMarketBoard bag = GameState.Instance.Bag;
@@ -338,11 +338,8 @@ namespace Game.Runtime
                 bag.Add(l.ToLoot());
                 got += (got.Length > 0 ? ", " : "") + l.displayName;
             }
-            Loot[] left = bag.AutoLoad();
-            string dropped = "";
-            foreach (Loot l in left)
-                dropped += (dropped.Length > 0 ? ", " : "") + l.Name;
-            lootNote = got.Length == 0 ? "" : "Ganimet: " + got + (left.Length > 0 ? "\nYüke sığmadı, bırakıldı: " + dropped : "");
+            lootNote = got.Length == 0 ? "" : "Ganimet: " + got
+                + (bag.Overloaded ? "\nVagonlar taştı (" + bag.Weight + " / " + bag.Capacity + "): haritada neyin kalacağını seç." : "");
         }
 
         /// <summary>Formation, Ctrl+Z: takes back the last edit.</summary>

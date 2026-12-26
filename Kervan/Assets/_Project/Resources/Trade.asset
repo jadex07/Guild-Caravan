@@ -1,0 +1,137 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1df4c210c6fd4e7b91a9d9074ea17f15, type: 3}
+  m_Name: Trade
+  m_EditorClassIdentifier: Game.Runtime::Game.Runtime.TradeData
+  towns:
+  - city: Han
+    goods:
+    - {fileID: 11400000, guid: 3805d5c77ba44e5384450facf25c3e89, type: 2}
+    - {fileID: 11400000, guid: f14a59853a914bf18338d46f66d1ad1d, type: 2}
+    quests:
+    - title: "T\u00fcccar Kerem"
+      destination: Kumkale
+      reward: 40
+      vip: 0
+      deadline: 0
+    - title: "El\u00e7i Leyla"
+      destination: Tuzla
+      reward: 60
+      vip: 0
+      deadline: 0
+    - title: "\u015eifac\u0131 Nur"
+      destination: Yesilvadi
+      reward: 45
+      vip: 0
+      deadline: 0
+    - title: "Kraliyet El\u00e7isi"
+      destination: Tuzla
+      reward: 120
+      vip: 1
+      deadline: 160
+    - title: Demirci Ali
+      destination: Demirgecit
+      reward: 50
+      vip: 0
+      deadline: 0
+    waiting: 3
+  - city: Kumkale
+    goods:
+    - {fileID: 11400000, guid: 0b98969481f9485da541b6a8356f9993, type: 2}
+    - {fileID: 11400000, guid: e35f4abaed84471cbfec318679c21791, type: 2}
+    quests:
+    - title: "Kuma\u015f\u00e7\u0131 Zehra"
+      destination: Yesilvadi
+      reward: 50
+      vip: 0
+      deadline: 0
+    - title: "Onba\u015f\u0131 Tar\u0131k"
+      destination: Han
+      reward: 40
+      vip: 0
+      deadline: 0
+    - title: "K\u00e2tip Selim"
+      destination: Tuzla
+      reward: 70
+      vip: 0
+      deadline: 0
+    waiting: 2
+  - city: Yesilvadi
+    goods:
+    - {fileID: 11400000, guid: 98b256d4f9b44b31b9c1d20ce4eb0672, type: 2}
+    - {fileID: 11400000, guid: d0db623f06f8418eb1c367ae8e737d71, type: 2}
+    quests:
+    - title: "De\u011firmenci Hasan"
+      destination: Kumkale
+      reward: 50
+      vip: 0
+      deadline: 0
+    - title: "Otac\u0131 Bedia"
+      destination: Tuzla
+      reward: 60
+      vip: 0
+      deadline: 0
+    - title: "\u00c7oban Veli"
+      destination: Han
+      reward: 40
+      vip: 0
+      deadline: 0
+    waiting: 2
+  - city: Demirgecit
+    goods:
+    - {fileID: 11400000, guid: cdbb61b2e2de86848840d3a8eac942b6, type: 2}
+    - {fileID: 11400000, guid: 7ef4913f87f34cd29200974371b92212, type: 2}
+    quests:
+    - title: "Madenci R\u0131za"
+      destination: Tuzla
+      reward: 50
+      vip: 0
+      deadline: 0
+    - title: Nalbant Osman
+      destination: Han
+      reward: 40
+      vip: 0
+      deadline: 0
+    - title: Kalfa Elif
+      destination: Kumkale
+      reward: 65
+      vip: 0
+      deadline: 0
+    waiting: 2
+  - city: Tuzla
+    goods:
+    - {fileID: 11400000, guid: cd56aaa79cfa4f45b84044a26fa3bdd3, type: 2}
+    - {fileID: 11400000, guid: dd390892e9104ac1a85ed335a988ab94, type: 2}
+    quests:
+    - title: "Tuzcu \u0130smail"
+      destination: Demirgecit
+      reward: 50
+      vip: 0
+      deadline: 0
+    - title: "Bal\u0131k\u00e7\u0131 Ay\u015fe"
+      destination: Yesilvadi
+      reward: 60
+      vip: 0
+      deadline: 0
+    - title: Denizci Murat
+      destination: Han
+      reward: 70
+      vip: 0
+      deadline: 0
+    waiting: 2
+  makerPrice: 0.6
+  wagonPrice: 80
+  order:
+  - {fileID: 11400000, guid: cd56aaa79cfa4f45b84044a26fa3bdd3, type: 2}
+  - {fileID: 11400000, guid: cdbb61b2e2de86848840d3a8eac942b6, type: 2}
+  - {fileID: 11400000, guid: 98b256d4f9b44b31b9c1d20ce4eb0672, type: 2}
+  - {fileID: 11400000, guid: 0b98969481f9485da541b6a8356f9993, type: 2}
